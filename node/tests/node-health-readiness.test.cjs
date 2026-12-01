@@ -97,6 +97,19 @@ test('cached true is revalidated on every completed health check without restart
     assert.equal(f.state.stops, 0);
 });
 
+test('health distinguishes a busy management barrier from a stopped core', async () => {
+    const f = fixture();
+    assert.equal((await f.health()).xrayInternalStatusCached, true);
+    const busy = await f.management.run(() => f.health());
+    assert.equal(busy.xrayInternalStatusCached, false);
+    assert.equal(busy.coreManagementBusy, true);
+    assert.equal(f.state.probes, 1);
+    f.state.up = false;
+    const stopped = await f.health();
+    assert.equal(stopped.xrayInternalStatusCached, false);
+    assert.equal(stopped.coreManagementBusy, false);
+});
+
 test('stale true is cleared when the supervisor or private API socket is unavailable', async () => {
     for (const change of [
         state => { state.up = false; state.pid = null; state.raw = 'false -1'; },

@@ -9,6 +9,7 @@ export namespace GetNodeHealthCheckCommand {
         response: z.object({
             isAlive: z.boolean(),
             xrayInternalStatusCached: z.boolean(),
+            coreManagementBusy: z.boolean().optional(),
             xrayVersion: z.string().nullable(),
             nodeVersion: z.string(),
             pluginSyncAckSupported: z.boolean().optional(),

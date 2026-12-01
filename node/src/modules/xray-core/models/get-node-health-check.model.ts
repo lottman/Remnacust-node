@@ -16,6 +16,7 @@ export class GetNodeHealthCheckResponseModel {
         nativePortPlansSupported = false,
         public readonly portPlanDeliveryEpoch = '0',
         public readonly profileGraphDeliverySupported = false,
+        public readonly coreManagementBusy = false,
     ) {
         this.isAlive = isAlive;
         this.xrayInternalStatusCached = xrayInternalStatusCached;

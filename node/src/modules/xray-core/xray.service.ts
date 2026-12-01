@@ -1070,8 +1070,9 @@ export class XrayService implements OnApplicationBootstrap, OnModuleDestroy {
                             ready &&
                             current.up &&
                             current.pid === status.pid &&
-                            this.xrayProcess.getApiSocketIdentity(this.internal.xtlsApiSocketPath) ===
-                                socketIdentity;
+                            this.xrayProcess.getApiSocketIdentity(
+                                this.internal.xtlsApiSocketPath,
+                            ) === socketIdentity;
                     }
                 }
             } catch (error) {
@@ -1099,19 +1100,19 @@ export class XrayService implements OnApplicationBootstrap, OnModuleDestroy {
                 this.liveCore.profilesSupported(this.xrayPath).catch(() => false),
             ]);
             const state = this.xrayOnlineState;
-            const ready = await this.checkCoreReadiness();
+            const busyBefore = coreManagement.isBusy() || this.isXrayStartedProccesing;
+            const ready = !busyBefore && (await this.checkCoreReadiness());
+            const busy = busyBefore || coreManagement.isBusy() || this.isXrayStartedProccesing;
             return ok(
                 new GetNodeHealthCheckResponseModel(
                     true,
-                    ready &&
-                        state === this.xrayOnlineState &&
-                        !coreManagement.isBusy() &&
-                        !this.isXrayStartedProccesing,
+                    ready && state === this.xrayOnlineState && !busy,
                     this.xrayVersion,
                     this.nodeVersion,
                     supported,
                     portPlan?.delivery?.epoch ?? '0',
                     profilesSupported,
+                    busy,
                 ),
             );
         } catch (error) {
