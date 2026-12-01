@@ -114,8 +114,8 @@ export class XrayProcessService {
     public async getCoreVersion(): Promise<null | string> {
         try {
             return (await readCoreVersion(XrayProcessService.CORE_LINK)).semver;
-        } catch (error) {
-            this.logger.warn(`Failed to read xray core version: ${error}`);
+        } catch {
+            this.logger.warn('Failed to read xray core version');
             return null;
         }
     }

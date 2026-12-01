@@ -1,6 +1,17 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, readFile, readlink, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+    chmod,
+    mkdtemp,
+    readFile,
+    readlink,
+    rename,
+    rm,
+    stat,
+    symlink,
+    writeFile,
+} from 'node:fs/promises';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import prettyBytes from 'pretty-bytes';
 import { z } from 'zod';
@@ -9,20 +20,20 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { downloadFile } from '@common/utils/download-file';
 import { formatExecutionTime, getTime } from '@common/utils/get-elapsed-time';
-import { readCoreVersion } from '@common/utils/read-core-version';
 
+import { validateLocalCoreDownload } from '../../../docker/rootfs/etc/s6-overlay/scripts/core-download-policy.cjs';
 import {
     CORE_FLAVOR_PATHS,
     CoreFlavor,
     requestedCoreFlavor,
     assertCoreFlavorConfiguration,
 } from './core-flavor';
+import { coreDownloadDigest, verifiedCoreDigest } from './core-integrity';
 import { ManagedCoreStore, CoreIdentity } from './managed-core.store';
 
 const CORE_LINK = '/usr/local/bin/rw-core';
 const CORE_STOCK = '/usr/local/bin/xray';
 const CORE_CUSTOM = '/usr/local/bin/xray-custom';
-const CORE_STAGED = `${CORE_CUSTOM}.staged`;
 const CORE_MARKER = '/usr/local/bin/.rw-core.json';
 
 const TOTAL_TIMEOUT_MS = 15_000;
@@ -36,24 +47,10 @@ export interface CoreFlavorTarget {
 }
 
 const CoreSchema = z.object({
-    core: z
-        .object({
-            url: z.url({ protocol: /^https$/ }),
-            sha256: z.hash('sha256').transform((value) => value.toLowerCase()),
-        })
-        .optional(),
+    core: z.object({ url: z.string(), sha256: z.string() }).optional(),
 });
 
-type ICore = NonNullable<z.infer<typeof CoreSchema>['core']>;
-
-interface ICoreMarker {
-    url: string;
-    sha256: string;
-    size: number;
-    mtimeMs: number;
-    version: string;
-    installedAt: string;
-}
+type ProfileCore = ReturnType<typeof validateLocalCoreDownload>;
 
 @Injectable()
 export class CoreLoaderService {
@@ -75,21 +72,19 @@ export class CoreLoaderService {
         }
         if (await this.managed.applyOverride()) return;
         const parsed = CoreSchema.safeParse(geodata ?? {});
-
-        if (!parsed.success) {
-            this.logger.warn(
-                `Invalid "core" section: ${parsed.error.issues
-                    .map((issue) => `${issue.path.join('.')} ${issue.message}`)
-                    .join('; ')}`,
-            );
-            throw new Error('Invalid custom core configuration');
-        }
-
-        const { core } = parsed.data;
-
-        if (!core) {
+        if (!parsed.success) throw new Error('Invalid custom core configuration');
+        const configured = parsed.data.core;
+        if (configured === undefined) {
             await this.restoreStock();
             return;
+        }
+
+        let core: ProfileCore;
+        try {
+            core = validateLocalCoreDownload(configured.url, configured.sha256);
+        } catch {
+            this.logger.warn('Profile core requires an allowed HTTPS URL and an explicit SHA-256');
+            throw new Error('Invalid custom core configuration');
         }
 
         if (await this.isInstalled(core)) return;
@@ -109,7 +104,7 @@ export class CoreLoaderService {
         const current = await this.managed.identity();
         let preserveOverride = false;
         if (state.binary && !Object.values(CORE_FLAVOR_PATHS).includes(state.binary.path)) {
-            const installed = await this.managed.identity(state.binary.path);
+            const installed = await this.managed.identity(state.binary.path, state.binary.sha256);
             if (installed.sha256 !== state.binary.sha256)
                 throw new Error('Managed core integrity check failed');
             if (
@@ -193,59 +188,40 @@ export class CoreLoaderService {
         };
     }
 
-    private async isInstalled(core: ICore): Promise<boolean> {
+    private async isInstalled(core: ProfileCore): Promise<boolean> {
         try {
-            const marker = JSON.parse(await readFile(CORE_MARKER, 'utf8')) as ICoreMarker;
+            const marker = JSON.parse(await readFile(CORE_MARKER, 'utf8'));
+            const saved = validateLocalCoreDownload(marker.url, marker.sha256);
+            if (saved.url !== core.url || saved.sha256 !== core.sha256) return false;
 
-            if (marker.url !== core.url) {
-                this.logger.log('Configured url changed, re-downloading.');
-                return false;
-            }
-
-            if (marker.sha256 !== core.sha256) {
-                this.logger.log('Configured sha256 changed, re-downloading.');
-                return false;
-            }
-
-            const stats = await stat(CORE_CUSTOM);
-
-            if (stats.size !== marker.size || stats.mtimeMs !== marker.mtimeMs) {
-                this.logger.warn('Installed binary no longer matches the marker.');
-                return false;
-            }
-
+            await verifiedCoreDigest(CORE_CUSTOM, core.sha256);
             return (await readlink(CORE_LINK).catch(() => null)) === CORE_CUSTOM;
         } catch {
             return false;
         }
     }
 
-    private async install(core: ICore): Promise<void> {
+    private async install(core: ProfileCore): Promise<void> {
         const ct = getTime();
-
+        let directory: string | undefined;
         try {
-            const { sha256, size } = await downloadFile(core.url, CORE_STAGED, {
+            directory = await mkdtemp('/usr/local/bin/.xray-profile-');
+            const staged = join(directory, 'core');
+            const { sha256, size } = await downloadFile(core.url, staged, {
                 totalTimeoutMs: TOTAL_TIMEOUT_MS,
                 expectedSha256: core.sha256,
+                allowRedirects: false,
             });
 
-            await chmod(CORE_STAGED, 0o755);
+            await chmod(staged, 0o755);
 
-            const { raw: version } = await readCoreVersion(CORE_STAGED);
+            const { version } = await this.managed.identity(staged, core.sha256);
 
-            await rename(CORE_STAGED, CORE_CUSTOM);
+            const marker = join(directory, 'marker');
+            await writeFile(marker, JSON.stringify({ url: core.url, sha256 }), { mode: 0o600 });
+            await rename(staged, CORE_CUSTOM);
+            await rename(marker, CORE_MARKER);
             await this.pointLinkAt(CORE_CUSTOM);
-
-            const stats = await stat(CORE_CUSTOM);
-
-            await this.writeMarker({
-                url: core.url,
-                sha256,
-                size: stats.size,
-                mtimeMs: stats.mtimeMs,
-                version,
-                installedAt: new Date().toISOString(),
-            });
 
             this.logger.log(
                 `Installed "${version}" (${prettyBytes(size)}) in ${formatExecutionTime(ct)}`,
@@ -253,21 +229,31 @@ export class CoreLoaderService {
         } catch {
             this.logger.error('Failed to install the configured custom core');
 
-            await rm(CORE_STAGED, { force: true }).catch(() => void 0);
             throw new Error('Could not install the configured custom core');
+        } finally {
+            if (directory)
+                await rm(directory, { recursive: true, force: true }).catch(() => void 0);
         }
     }
 
     private async restoreStock(): Promise<void> {
         const current = await readlink(CORE_LINK).catch(() => null);
 
-        if (current === null || current === CORE_STOCK) return;
+        const bootstrap = CORE_STOCK + '-bootstrap';
+        const expected = await coreDownloadDigest(bootstrap, this.managed.root, CORE_STOCK).catch(
+            () => undefined,
+        );
+        const target =
+            expected && (await verifiedCoreDigest(bootstrap, expected).catch(() => false))
+                ? bootstrap
+                : CORE_STOCK;
+        if (current === target) return;
 
-        await this.pointLinkAt(CORE_STOCK);
+        await this.pointLinkAt(target);
         await rm(CORE_MARKER, { force: true }).catch(() => void 0);
         await rm(CORE_CUSTOM, { force: true }).catch(() => void 0);
 
-        this.logger.warn('No core configured, rolled back to the bundled one.');
+        this.logger.log('No profile core configured, restored the node-local selection.');
     }
 
     private async pointLinkAt(target: string): Promise<void> {
@@ -276,9 +262,5 @@ export class CoreLoaderService {
         await rm(tmpLink, { force: true });
         await symlink(target, tmpLink);
         await rename(tmpLink, CORE_LINK);
-    }
-
-    private async writeMarker(marker: ICoreMarker): Promise<void> {
-        await writeFile(CORE_MARKER, JSON.stringify(marker, null, 2));
     }
 }

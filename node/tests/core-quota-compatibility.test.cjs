@@ -1,17 +1,16 @@
-const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const util=require('node:util');const ts=require('typescript');const {createRequire}=require('node:module');
+const test=require('node:test');const assert=require('node:assert/strict');const path=require('node:path');const util=require('node:util');const load=require('./load-typescript.cjs');
 function fixture(){
  const state={policy:null,usage:false,userRequired:false,portRequired:false,registered:false,watermarked:false,calls:[],writes:[],binaryReads:0,binary:Buffer.from('remnacust-quota-reserves-v1 remnacust-user-quota-reserves-v1 remnacust-usage-receipts-v1')};
  const execFile=()=>{throw Error('Use promise interface');};execFile[util.promisify.custom]=async(...args)=>{state.calls.push(args);return {stdout:'',stderr:''};};
- const filename=path.join(__dirname,'../src/modules/xray-core/managed-core.store.ts'),local=createRequire(filename),ref={exports:{}};
+ const filename=path.join(__dirname,'../src/modules/xray-core/managed-core.store.ts');
  const mocks={'./quota-ledger':{QUOTA_REGISTRATION_VERSION:'remnacust-quota-registrations-v1',QUOTA_WATERMARK_VERSION:'remnacust-quota-watermarks-v1',readQuotaJournal:async()=>({registrationsRequired:state.registered,watermarksRequired:state.watermarked,instance:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',sequence:10,checkpoint:8})},'./port-plan-state':{PORT_PLAN_CAPABILITY:'remnacust-live-ports-v1',PortPlanStateStore:class{async read(){return state.portRequired?{required:true}:null;}}},'node:child_process':{execFile},'@common/utils/destination-rule':{isIpDestinationRule:()=>false},'./user-quota':{USER_QUOTA_VERSION:'remnacust-user-quota-reserves-v1',userQuotaRequiredOnDisk:async()=>state.userRequired},'node:fs/promises':{
   lstat:async()=>{if(state.usage)return {};throw Object.assign(Error('missing'),{code:'ENOENT'});},
   readFile:async file=>{if(file==='/candidate'){state.binaryReads++;return state.binary;}if(file==='/var/lib/remnanode/host-policy.json'&&state.policy!==null)return JSON.stringify(state.policy);throw Object.assign(Error('missing'),{code:'ENOENT'});},
   writeFile:async(...args)=>state.writes.push(args),rm:async()=>{},
  }};
  mocks['./quota-recovery-fence']={QUOTA_RECOVERY_FENCE:'remnacust-quota-recovery-fence-v1',readRecoveryFence:async()=>state.recovery??null};
- const compiled=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- new Function('require','module','exports',compiled)(id=>Object.hasOwn(mocks,id)?mocks[id]:local(id),ref,ref.exports);
- return {state,validate:()=>ref.exports.validateCoreConfig('/candidate',{inbounds:[{tag:'test'}]},'/isolated')};
+ const {validateCoreConfig}=load(filename,mocks);
+ return {state,validate:()=>validateCoreConfig('/candidate',{inbounds:[{tag:'test'}]},'/isolated')};
 }
 test('managed install/rollback validation rejects an old core before execution or writing a validation config',async()=>{
  for(const configure of [s=>s.usage=true,s=>s.policy={offlineReserves:'remnacust-quota-reserves-v1'},s=>{s.userRequired=true;s.policy={userQuota:'remnacust-user-quota-reserves-v1'};}]){

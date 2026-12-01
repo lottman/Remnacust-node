@@ -5,21 +5,29 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const load = require('../tests/load-typescript.cjs');
 
-test('custom-core download failure never reports successful preparation', async () => {
-    let renamed = false;
+test('custom-core download failure never reports successful preparation', async (t) => {
+    const before = process.env.REMNACUST_CORE_ALLOWED_HOSTS;
+    process.env.REMNACUST_CORE_ALLOWED_HOSTS = 'example.com';
+    t.after(() => {
+        if (before === undefined) delete process.env.REMNACUST_CORE_ALLOWED_HOSTS;
+        else process.env.REMNACUST_CORE_ALLOWED_HOSTS = before;
+    });
+    let renamed = false, downloaded = false;
     const { CoreLoaderService } = load(join(__dirname, '../src/modules/xray-core/core-loader.service.ts'), {
         'node:fs/promises': {
+            mkdtemp: async () => '/test/staging',
             readFile: async () => { throw new Error('not installed'); },
             rm: async () => {},
             rename: async () => { renamed = true; },
         },
         'pretty-bytes': () => '',
-        '@common/utils/download-file': { downloadFile: async () => { throw new Error('network failed'); } },
+        '@common/utils/download-file': { downloadFile: async () => { downloaded = true; throw new Error('network failed'); } },
         '@common/utils/get-elapsed-time': { getTime: () => 0, formatExecutionTime: () => '' },
         '@common/utils/read-core-version': {},
     });
     const service = new CoreLoaderService({ applyOverride: async () => false });
     await assert.rejects(service.prepare({ core: { url: 'https://example.com/core', sha256: 'a'.repeat(64) } }), /Could not install/);
+    assert.equal(downloaded, true);
     assert.equal(renamed, false);
     await assert.rejects(service.prepare({ core: { url: 'http://example.com/core', sha256: 'invalid' } }), /Invalid custom core/);
 });

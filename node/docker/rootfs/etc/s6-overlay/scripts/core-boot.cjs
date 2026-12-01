@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { validateLocalCoreDownload } = require('./core-download-policy.cjs');
 
 const PORT_PLAN_DELIVERY_CAPABILITY = 'remnacust-port-plan-delivery-v2';
 const QUOTA_REGISTRATION_CAPABILITY = 'remnacust-quota-registrations-v1';
@@ -69,19 +70,53 @@ function validateSavedPortPlan(state) {
     return state;
 }
 
+function verifyExecutableDigest(target, digest) {
+    const fd = fs.openSync(target, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    try {
+        const info = fs.fstatSync(fd);
+        const limit = 192 * 1024 * 1024;
+        if (!info.isFile() || info.size === 0 || info.size > limit) throw Error('Invalid selected core binary');
+        const hash = crypto.createHash('sha256');
+        const buffer = Buffer.allocUnsafe(1024 * 1024);
+        let size = 0, n;
+        while ((n = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+            size += n;
+            if (size > limit) throw Error('Invalid selected core binary');
+            hash.update(buffer.subarray(0, n));
+        }
+        if (hash.digest('hex') !== digest) throw Error('Selected core failed its integrity check');
+    } finally { fs.closeSync(fd); }
+}
+
+function verifyBootstrapCore(stock) {
+    const {sha256} = validateLocalCoreDownload(process.env.CUSTOM_CORE_URL, process.env.CUSTOM_CORE_SHA256);
+    verifyExecutableDigest(stock + '-bootstrap', sha256);
+}
+
+function verifyPreparedProfileCore(target, stock) {
+    if (target === stock) return;
+    if (target === stock + '-bootstrap') return verifyBootstrapCore(stock);
+    if (target !== stock + '-custom') throw Error('Invalid prepared profile core');
+    const marker = JSON.parse(fs.readFileSync(path.join(path.dirname(stock), '.rw-core.json'), 'utf8'));
+    const {sha256} = validateLocalCoreDownload(marker.url, marker.sha256);
+    verifyExecutableDigest(target, sha256);
+}
+
 // Runs before s6 starts any public listener. A paused or invalid selection must
 // never briefly expose the bundled core during container replacement.
 function restoreCoreSelection(root = '/var/lib/remnawave/core-manager', link = '/usr/local/bin/rw-core', stock = '/usr/local/bin/xray', recoverInterrupted = true) {
     const filename = path.join(root, 'state.json');
     let descriptor;
     try { descriptor = fs.openSync(filename, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); }
-    catch (error) { if (error.code === 'ENOENT') return false; throw error; }
-    let state;
-    try {
-        const info = fs.fstatSync(descriptor);
-        if (!info.isFile() || info.size > 1024 * 1024) throw Error('Invalid core selection journal');
-        state = JSON.parse(fs.readFileSync(descriptor, 'utf8'));
-    } finally { fs.closeSync(descriptor); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    let state = {mode: 'profile', paused: false};
+    if (descriptor !== undefined) {
+        try {
+            const info = fs.fstatSync(descriptor);
+            if (!info.isFile() || info.size > 1024 * 1024) throw Error('Invalid core selection journal');
+            state = JSON.parse(fs.readFileSync(descriptor, 'utf8'));
+        } finally { fs.closeSync(descriptor); }
+    }
     let interrupted = false;
     if (state.operation?.status === 'running' && !state.recovery) throw Error('Core operation has no recovery selection');
     if (state.operation?.status === 'running' && recoverInterrupted) {
@@ -97,9 +132,16 @@ function restoreCoreSelection(root = '/var/lib/remnawave/core-manager', link = '
     }
     if (!['profile','managed','bundled'].includes(state.mode) || typeof state.paused !== 'boolean') throw Error('Invalid persisted core selection');
     let target = stock;
-    if (!recoverInterrupted && state.mode === 'profile' && !state.binary) {
-        target = fs.realpathSync(link);
-        if (![stock, stock + '-custom'].includes(target)) throw Error('Invalid prepared profile core');
+    if (state.mode === 'profile' && !state.binary) {
+        if (recoverInterrupted) {
+            try {
+                verifyBootstrapCore(stock);
+                target = stock + '-bootstrap';
+            } catch {}
+        } else {
+            target = fs.realpathSync(link);
+            verifyPreparedProfileCore(target, stock);
+        }
     }
     const bundled = state.mode === 'bundled' && [stock, stock + '-default'].includes(state.binary?.path);
     if (bundled) target = state.binary.path;
@@ -107,16 +149,7 @@ function restoreCoreSelection(root = '/var/lib/remnawave/core-manager', link = '
         const digest = state.binary.sha256;
         if (typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest) || state.binary.path !== path.join(root,digest)) throw Error('Core selection is outside managed storage');
         target = state.binary.path;
-        const fd = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
-        try {
-            const info = fs.fstatSync(fd);
-            if (!info.isFile() || info.size > 192 * 1024 * 1024 || info.size === 0) throw Error('Invalid selected core binary');
-            const hash = crypto.createHash('sha256');
-            const buffer = Buffer.allocUnsafe(1024 * 1024);
-            let n;
-            while ((n = fs.readSync(fd, buffer,0,buffer.length,null)) > 0) hash.update(buffer.subarray(0,n));
-            if (hash.digest('hex') !== digest) throw Error('Selected core failed its integrity check');
-        } finally { fs.closeSync(fd); }
+        verifyExecutableDigest(target, digest);
     } else if (state.mode === 'managed') throw Error('Managed core selection has no binary');
     const temporaryLink = link + '.boot-tmp';
     fs.rmSync(temporaryLink,{force:true});

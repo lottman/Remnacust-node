@@ -37,6 +37,7 @@ import { InternalService } from '../internal/internal.service';
 import { GetInterfaceStatsQuery } from '../network-stats/queries/get-interface-stats/get-interface-stats.query';
 import { restoreCachedCore } from './core-boot-recovery';
 import { CoreCrashWatchdog } from './core-crash-watchdog';
+import { verifiedCoreDigest } from './core-integrity';
 import { CoreLoaderService, CoreFlavorTarget } from './core-loader.service';
 import { coreManagement } from './core-management';
 import { GeodataService } from './geodata.service';
@@ -929,8 +930,12 @@ export class XrayService implements OnApplicationBootstrap, OnModuleDestroy {
                     } finally {
                         await file.close();
                     }
+                    await verifiedCoreDigest(temporary, request.release.sha256);
                     await chmod(temporary, 0o755);
-                    const binary = await this.managedCore.identity(temporary);
+                    const binary = await this.managedCore.identity(
+                        temporary,
+                        request.release.sha256,
+                    );
                     if (!binary.version.includes(request.release.build))
                         throw new Error('Release build mismatch');
                     const path = join(this.managedCore.root, binary.sha256);
@@ -942,12 +947,6 @@ export class XrayService implements OnApplicationBootstrap, OnModuleDestroy {
                     };
                 } else if (request.action === 'rollback') {
                     selection = { ...before.previous!, paused: before.paused };
-                    if (
-                        selection.binary &&
-                        (await this.managedCore.identity(selection.binary.path)).sha256 !==
-                            selection.binary.sha256
-                    )
-                        throw new Error('Rollback integrity check failed');
                 } else if (request.action === 'bundled') {
                     selection = {
                         mode: 'bundled',
@@ -966,6 +965,7 @@ export class XrayService implements OnApplicationBootstrap, OnModuleDestroy {
                 }
                 await this.managedCore.phase('validating');
                 const binary = selection.binary?.path ?? this.managedCore.link;
+                if (selection.binary) await verifiedCoreDigest(binary, selection.binary.sha256);
                 const geodata = (profileInput?.graphs[0]?.config.geodata ?? config.geodata) as
                     | Record<string, unknown>
                     | undefined;

@@ -31,6 +31,8 @@ Restrict `.env` permissions to `600` and keep secrets out of Git. The API port m
 
 The external API requires mTLS and JWT. Separate API access rules from client inbound rules. Internal Unix sockets and state must remain private.
 
+For profile-defined Core binaries and the startup download, set `REMNACUST_CORE_ALLOWED_HOSTS` in the node's local `.env` to a comma-separated list of exact hostnames. These downloads require HTTPS on port 443, a SHA-256 checksum, and a direct URL with no redirects. A startup download requires `CUSTOM_CORE_URL` and `CUSTOM_CORE_SHA256` (64 hexadecimal digits). If that download or its verification fails, the container follows its normal Core selection. For example, an unpinned legacy profile starts with the image's bundled Core. An empty host list disables downloads. Leaving the variable unset preserves the default managed install policy for official Remnacust Core releases.
+
 ## Development and checks
 
 **Node.js 26.13.1 LTS** is required. From this directory:

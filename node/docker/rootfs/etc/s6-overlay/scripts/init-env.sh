@@ -21,23 +21,7 @@ printf '%s' "$INTERNAL_REST_TOKEN"  > "$ENV_DIR/INTERNAL_REST_TOKEN"
 printf '%s' "$INTERNAL_SOCKET_PATH" > "$ENV_DIR/INTERNAL_SOCKET_PATH"
 printf '%s' "$XTLS_API_SOCKET_PATH" > "$ENV_DIR/XTLS_API_SOCKET_PATH"
 
-if [ -n "${CUSTOM_CORE_URL:-}" ]; then
-    echo "[init-env] downloading custom core"
-    core_tmp=$(mktemp /usr/local/bin/.xray-download.XXXXXX) || exit 1
-    trap 'rm -f "$core_tmp"' EXIT
-    trap 'exit 1' HUP INT TERM
-    if ! wget -q --timeout=60 --tries=2 -O "$core_tmp" "$CUSTOM_CORE_URL"; then
-        echo "[init-env] ERROR: failed to download custom core"
-        exit 1
-    fi
-    if ! chmod +x "$core_tmp" || ! timeout 10 "$core_tmp" version >/dev/null 2>&1; then
-        echo "[init-env] ERROR: downloaded core failed validation"
-        exit 1
-    fi
-    mv -f "$core_tmp" /usr/local/bin/xray || exit 1
-    trap - EXIT HUP INT TERM
-    echo "[init-env] custom core downloaded and installed successfully"
-fi
+node /etc/s6-overlay/scripts/core-bootstrap.cjs
 
 node /etc/s6-overlay/scripts/core-boot.cjs
 selection_status=$?

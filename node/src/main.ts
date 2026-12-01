@@ -1,14 +1,13 @@
 process.title = 'rc-node';
 import 'zod/compile';
-import * as bodyParser from 'body-parser';
 import compression from 'compression';
 import helmet from 'helmet';
-import { Server } from 'https';
 import morgan from 'morgan';
 import { utilities as nestWinstonModuleUtilities, WinstonModule } from 'nest-winston';
 import { ZodValidationPipe } from 'nestjs-zod';
 import { chmod } from 'node:fs/promises';
-import { createSecureContext, SecureContext, SecureVersion } from 'node:tls';
+import { Server, ServerOptions } from 'node:https';
+import { createSecureContext, SecureContext } from 'node:tls';
 import { createLogger } from 'winston';
 import * as winston from 'winston';
 
@@ -18,6 +17,7 @@ import { NestFactory } from '@nestjs/core';
 import { TypedConfigService } from '@common/config/app-config/typed-config.service';
 import { NotFoundExceptionFilter } from '@common/exception';
 import { TokenAuthMiddleware } from '@common/middlewares';
+import { createManagementIngress } from '@common/middlewares/management-ingress';
 import { acquireInstanceLock } from '@common/utils/acquire-instance-lock';
 import { parseNodePayload } from '@common/utils/decode-node-payload';
 import { makeSniVerifier } from '@common/utils/decode-node-payload/decode-servername.util';
@@ -86,13 +86,15 @@ async function bootstrap(): Promise<void> {
         } satisfies HttpsOptions;
     }
 
-    const httpsOptions: { minVersion?: SecureVersion } & HttpsOptions = {
+    const httpsOptions: HttpsOptions &
+        Pick<ServerOptions, 'minVersion' | 'handshakeTimeout' | 'maxHeaderSize'> = {
         ...tlsCertOptions,
         requestCert: true,
         rejectUnauthorized: true,
         minVersion: 'TLSv1.3',
         handshakeTimeout: 10_000,
-    } as { minVersion?: SecureVersion } & HttpsOptions;
+        maxHeaderSize: 16 * 1024,
+    };
 
     const app = await NestFactory.create(AppModule, {
         httpsOptions,
@@ -102,17 +104,9 @@ async function bootstrap(): Promise<void> {
         }),
     });
 
-    app.use(
-        bodyParser.json({
-            limit: '1000mb',
-        }),
-    );
-
     const nodeHttpServer: Server = app.getHttpServer();
     nodeHttpServer.keepAliveTimeout = 60_000;
     nodeHttpServer.headersTimeout = 61_000;
-
-    // app.use(json({ limit: '1000mb' }));
 
     app.use(compression());
 
@@ -123,6 +117,9 @@ async function bootstrap(): Promise<void> {
     if (isDevelopment()) {
         app.use(morgan('short'));
     }
+
+    const ingress = createManagementIngress();
+    app.use(ingress.parseManagementBody);
 
     app.useGlobalFilters(new NotFoundExceptionFilter());
 
@@ -140,7 +137,7 @@ async function bootstrap(): Promise<void> {
     const internalAuth = new TokenAuthMiddleware(config);
     const internalApp = createInternalHttpApp(
         internalAuth.use.bind(internalAuth),
-        httpServer.handle.bind(httpServer),
+        ingress.forwardInternal(httpServer.handle.bind(httpServer)),
         [XRAY_INTERNAL_FULL_PATH, XRAY_INTERNAL_FULL_WEBHOOK_PATH],
     );
 

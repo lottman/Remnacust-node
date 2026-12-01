@@ -13,15 +13,46 @@ const MAX_SIZE = 128 * 1024 * 1024;
 interface IDownloadOptions {
     headers?: Record<string, string>;
     allowRedirects?: boolean;
+    openStream?: (url: string, signal: AbortSignal) => Promise<IDownloadStream>;
     idleTimeoutMs?: number;
     totalTimeoutMs?: number;
     maxSize?: number;
     expectedSha256?: string;
 }
 
+interface IDownloadStream {
+    body: Readable;
+    contentLength: string | null | undefined;
+}
+
 interface IDownloadResult {
     sha256: string;
     size: number;
+}
+
+async function openFetchStream(
+    url: string,
+    options: IDownloadOptions,
+    signal: AbortSignal,
+): Promise<IDownloadStream> {
+    const response = await fetch(url, {
+        redirect: options.allowRedirects === false ? 'error' : 'follow',
+        headers: options.headers,
+        signal,
+    });
+
+    if (!response.ok || !response.body) {
+        throw new Error(`unexpected response ${response.status} ${response.statusText}`);
+    }
+
+    if (!response.url.startsWith('https:')) {
+        throw new Error(`redirected to a non-https url "${response.url}"`);
+    }
+
+    return {
+        body: Readable.fromWeb(response.body as NodeReadableStream),
+        contentLength: response.headers.get('content-length'),
+    };
 }
 
 export async function downloadFile(
@@ -45,23 +76,14 @@ export async function downloadFile(
     );
 
     try {
-        const response = await fetch(url, {
-            redirect: options.allowRedirects === false ? 'error' : 'follow',
-            headers: options.headers,
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(totalTimeoutMs)]),
-        });
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(totalTimeoutMs)]);
+        const { body, contentLength } = options.openStream
+            ? await options.openStream(url, signal)
+            : await openFetchStream(url, options, signal);
 
         idle.refresh();
 
-        if (!response.ok || !response.body) {
-            throw new Error(`unexpected response ${response.status} ${response.statusText}`);
-        }
-
-        if (!response.url.startsWith('https:')) {
-            throw new Error(`redirected to a non-https url "${response.url}"`);
-        }
-
-        if (Number(response.headers.get('content-length')) > maxSize) {
+        if (Number(contentLength) > maxSize) {
             throw new Error(`content-length exceeds ${maxSize} bytes`);
         }
 
@@ -70,7 +92,7 @@ export async function downloadFile(
         let size = 0;
 
         await pipeline(
-            Readable.fromWeb(response.body as NodeReadableStream),
+            body,
             async function* (chunks) {
                 for await (const chunk of chunks) {
                     idle.refresh();

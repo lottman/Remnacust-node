@@ -8,6 +8,7 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { downloadFile } from '@common/utils/download-file';
 import { formatExecutionTime, getTime } from '@common/utils/get-elapsed-time';
+import { openPublicHttpsStream } from '@common/utils/open-public-https-stream';
 
 const ASSETS_DIR = resolve(process.env.XRAY_LOCATION_ASSET || '/usr/local/share/xray');
 const TOTAL_TIMEOUT_MS = 15_000;
@@ -77,6 +78,7 @@ export class GeodataService {
 
         try {
             const { size } = await downloadFile(asset.url, path, {
+                openStream: openPublicHttpsStream,
                 totalTimeoutMs: TOTAL_TIMEOUT_MS,
             });
 
@@ -85,8 +87,8 @@ export class GeodataService {
             );
 
             return true;
-        } catch (error) {
-            this.logger.error(`Failed to download "${asset.url}": ${error}`);
+        } catch {
+            this.logger.error(`Failed to download geodata asset "${asset.file}".`);
 
             return false;
         }

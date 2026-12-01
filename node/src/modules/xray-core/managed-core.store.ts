@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { constants, createReadStream } from 'node:fs';
+import { constants } from 'node:fs';
 import {
     chmod,
     copyFile,
@@ -11,7 +10,6 @@ import {
     realpath,
     rename,
     rm,
-    stat,
     statfs,
     symlink,
     writeFile,
@@ -21,6 +19,11 @@ import { promisify } from 'node:util';
 
 import { isIpDestinationRule } from '@common/utils/destination-rule';
 
+import {
+    allowsCoreHost,
+    parseCoreDownloadUrl,
+} from '../../../docker/rootfs/etc/s6-overlay/scripts/core-download-policy.cjs';
+import { coreDownloadDigest, readCoreDigest, verifiedCoreDigest } from './core-integrity';
 import { PORT_PLAN_CAPABILITY, PortPlanStateStore } from './port-plan-state';
 import {
     QUOTA_REGISTRATION_VERSION,
@@ -105,7 +108,10 @@ export class ManagedCoreStore {
         if (this.state.operation?.status === 'running') {
             if (this.state.recovery) {
                 Object.assign(this.state, this.state.recovery);
-                if (this.state.binary) await this.activate(this.state.binary.path);
+                if (this.state.binary) {
+                    await verifiedCoreDigest(this.state.binary.path, this.state.binary.sha256);
+                    await this.activate(this.state.binary.path);
+                }
             }
             this.state.operation.status = 'failed';
             this.state.operation.phase = 'interrupted';
@@ -128,24 +134,23 @@ export class ManagedCoreStore {
             }
         }
     }
-    async identity(path = this.link): Promise<CoreIdentity> {
-        const info = await stat(path);
-        const key = `${path}:${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}`;
-        const cached = this.identities.get(key);
-        if (cached) return { ...cached };
+    async identity(path = this.link, expectedSha256?: string): Promise<CoreIdentity> {
         const resolved = await realpath(path);
-        const digest = createHash('sha256');
-        for await (const chunk of createReadStream(path)) digest.update(chunk);
-        const { stdout } = await run(path, ['version'], { timeout: 5000, maxBuffer: 32_768 });
+        const expected =
+            expectedSha256 ?? (await coreDownloadDigest(resolved, this.root, this.stock));
+        const sha256 =
+            expected === undefined
+                ? await readCoreDigest(resolved)
+                : await verifiedCoreDigest(resolved, expected);
+        const cached = this.identities.get(sha256);
+        if (cached) return { ...cached, path: resolved };
+
+        const { stdout } = await run(resolved, ['version'], { timeout: 5000, maxBuffer: 32_768 });
         const version = stdout.split('\n')[0].trim();
         if (!/^Xray\s/.test(version)) throw new Error('The executable is not an Xray core');
-        const result = {
-            path: resolved,
-            sha256: digest.digest('hex'),
-            version: version.slice(0, 300),
-        };
+        const result = { path: resolved, sha256, version: version.slice(0, 300) };
         if (this.identities.size > 16) this.identities.clear();
-        this.identities.set(key, result);
+        this.identities.set(sha256, result);
         return { ...result };
     }
     async snapshot(): Promise<CoreSelection> {
@@ -157,9 +162,8 @@ export class ManagedCoreStore {
             } catch (error) {
                 if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
             }
-            if ((await this.identity(path)).sha256 !== current.sha256)
-                throw new Error('Recovery snapshot integrity check failed');
         }
+        await verifiedCoreDigest(path, current.sha256);
         await chmod(path, 0o755);
         return { mode: this.state.mode, paused: this.state.paused, binary: { ...current, path } };
     }
@@ -230,19 +234,19 @@ export class ManagedCoreStore {
     }
     async restore() {
         if (!this.state.recovery) throw new Error('No recovery snapshot');
+        const binary = this.state.recovery.binary;
+        if (binary) await verifiedCoreDigest(binary.path, binary.sha256);
         await this.select(this.state.recovery);
     }
     async applyOverride(): Promise<boolean> {
         await this.load();
         if (this.state.mode === 'profile') return false;
         if (!this.state.binary) throw new Error('Managed core selection has no binary');
-        const found = await this.identity(this.state.binary.path);
-        if (found.sha256 !== this.state.binary.sha256)
-            throw new Error('Managed core integrity check failed');
-        await this.activate(found.path);
+        await verifiedCoreDigest(this.state.binary.path, this.state.binary.sha256);
+        await this.activate(this.state.binary.path);
         return true;
     }
-    async activate(path: string) {
+    private async activate(path: string) {
         const tmp = this.link + '.managed-tmp';
         await rm(tmp, { force: true });
         await symlink(path, tmp);
@@ -256,23 +260,12 @@ export class ManagedCoreStore {
 }
 
 export function validateCoreRelease(release: CoreRelease) {
-    const url = new URL(release.url);
-    const configuredHosts = process.env.REMNACUST_CORE_ALLOWED_HOSTS;
-    const hosts = (configuredHosts ?? '').split(',').map((s) => s.trim());
+    const url = parseCoreDownloadUrl(release.url);
     const permitted =
-        configuredHosts === undefined
-            ? isPublishedCoreRelease(release)
-            : hosts.includes(url.hostname);
-    if (
-        url.protocol !== 'https:' ||
-        url.username ||
-        url.password ||
-        url.hash ||
-        (url.port && url.port !== '443') ||
-        !permitted
-    ) {
-        throw new Error('Core download host is not permitted');
-    }
+        process.env.REMNACUST_CORE_ALLOWED_HOSTS === undefined
+            ? isPublishedCoreRelease(release, url)
+            : allowsCoreHost(url);
+    if (!permitted) throw new Error('Core download host is not permitted');
     if (!/^[a-f0-9]{64}$/.test(release.sha256) || !/^[\w.+-]{1,100}$/.test(release.build))
         throw new Error('Invalid release metadata');
     const architecture = process.arch === 'x64' ? 'amd64' : process.arch;
@@ -280,18 +273,12 @@ export function validateCoreRelease(release: CoreRelease) {
         throw new Error('Core architecture does not match this node');
 }
 
-export function isPublishedCoreRelease(release: CoreRelease): boolean {
-    const url = new URL(release.url);
+function isPublishedCoreRelease(release: CoreRelease, url: URL): boolean {
     return (
         /^\d+\.\d+\.\d+$/.test(release.build) &&
         ['amd64', 'arm64'].includes(release.arch) &&
-        url.protocol === 'https:' &&
         url.hostname === 'github.com' &&
-        !url.username &&
-        !url.password &&
         !url.search &&
-        !url.hash &&
-        (!url.port || url.port === '443') &&
         url.pathname ===
             `/lottman/Remnacust-core/releases/download/v${release.build}/remnacust-core-${release.build}-linux-${release.arch}`
     );
@@ -303,25 +290,21 @@ export async function resolveCoreDownloadUrl(
     release: CoreRelease,
     request: typeof fetch = fetch,
 ): Promise<string> {
-    if (!isPublishedCoreRelease(release)) return release.url;
-    const response = await request(release.url, {
+    const url = parseCoreDownloadUrl(release.url);
+    if (!isPublishedCoreRelease(release, url)) return url.href;
+    const response = await request(url.href, {
         redirect: 'manual',
         signal: AbortSignal.timeout(15_000),
     });
     try {
-        if (response.status === 200) return release.url;
+        if (response.status === 200) return url.href;
         if (![302, 303, 307, 308].includes(response.status))
             throw new Error(`Core release download returned HTTP ${response.status}`);
         const location = response.headers.get('location');
         if (!location) throw new Error('Core release download redirect is missing');
-        const target = new URL(location);
+        const target = parseCoreDownloadUrl(location);
         if (
-            target.protocol !== 'https:' ||
             target.hostname !== 'release-assets.githubusercontent.com' ||
-            target.username ||
-            target.password ||
-            target.hash ||
-            (target.port && target.port !== '443') ||
             !target.pathname.startsWith('/github-production-release-asset/')
         )
             throw new Error('Core release download redirect is not permitted');

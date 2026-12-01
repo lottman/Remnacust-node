@@ -52,7 +52,8 @@ jobs:
           (cd "$context/core" && sha256sum -c core-source.sha256 > /dev/null)
           version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$context/core/core-source-lock.json")
           (cd "$context/core/Xray-core-main" && CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "-s -w -X github.com/xtls/xray-core/core.build=Remnacust-$version" -o "$context/xray" ./main)
-          printf '*\n!main.js\n!xray\n!Dockerfile\n' > "$context/.dockerignore"
-          printf 'FROM %s\nCOPY main.js /opt/app/dist/main.js\nCOPY --chmod=755 xray /usr/local/bin/xray\n' "$base" > "$context/Dockerfile"
+          cp node/docker/rootfs/etc/s6-overlay/scripts/{init-env.sh,core-boot.cjs,core-bootstrap.cjs,core-download-policy.cjs} "$context/"
+          printf '*\n!main.js\n!xray\n!init-env.sh\n!core-boot.cjs\n!core-bootstrap.cjs\n!core-download-policy.cjs\n!Dockerfile\n' > "$context/.dockerignore"
+          printf 'FROM %s\nCOPY main.js /opt/app/dist/main.js\nCOPY --chmod=755 xray /usr/local/bin/xray\nCOPY --chmod=755 init-env.sh /etc/s6-overlay/scripts/init-env.sh\nCOPY core-boot.cjs core-bootstrap.cjs core-download-policy.cjs /etc/s6-overlay/scripts/\n' "$base" > "$context/Dockerfile"
           docker build --tag remnacust-node:source-check "$context"
           bash scripts/test-node-startup.sh remnacust-node:source-check

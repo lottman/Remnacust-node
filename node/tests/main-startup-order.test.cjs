@@ -59,7 +59,10 @@ function fixture() {
         privateBinds: 0,
         chmod: [],
         publicBinds: [],
+        middleware: [],
     };
+    const parseManagementBody = () => {};
+    const forwardInternal = () => {};
     const permissions = Promise.withResolvers();
     const noop = () => {};
     const config = {
@@ -69,7 +72,7 @@ function fixture() {
         },
     };
     const app = {
-        use: noop,
+        use: (middleware) => state.middleware.push(middleware),
         useGlobalFilters: noop,
         setGlobalPrefix: noop,
         useGlobalPipes: noop,
@@ -94,10 +97,25 @@ function fixture() {
         privateInternalSocketPath: (value) => value,
         parseNodePayload: () => ({}),
         logger: { info: noop, error: noop },
-        NestFactory: { create: async () => app },
+        NestFactory: {
+            create: async (_module, options) => {
+                assert.equal(options.bodyParser, false);
+                assert.equal(options.httpsOptions.maxHeaderSize, 16 * 1024);
+                assert.equal(options.httpsOptions.requestCert, true);
+                assert.equal(options.httpsOptions.rejectUnauthorized, true);
+                assert.equal(options.httpsOptions.minVersion, 'TLSv1.3');
+                return app;
+            },
+        },
         AppModule: class {},
         WinstonModule: { createLogger: noop },
-        bodyParser: { json: noop },
+        createManagementIngress: () => ({
+            parseManagementBody,
+            forwardInternal: (forward) => {
+                assert.equal(forward.name, 'bound noop');
+                return forwardInternal;
+            },
+        }),
         compression: noop,
         helmet: noop,
         TypedConfigService: class {},
@@ -110,13 +128,19 @@ function fixture() {
         TokenAuthMiddleware: class {
             use() {}
         },
-        createInternalHttpApp: () => ({
-            listen: (value) => {
-                assert.equal(value, socketPath);
-                state.privateBinds++;
-                return internalServer;
-            },
-        }),
+        createInternalHttpApp: (authenticate, forward, routes) => {
+            assert.equal(typeof authenticate, 'function');
+            assert.equal(forward, forwardInternal);
+            assert.deepEqual(routes, ['/internal/get-config', '/internal/webhook']);
+            assert.ok(state.middleware.includes(parseManagementBody));
+            return {
+                listen: (value) => {
+                    assert.equal(value, socketPath);
+                    state.privateBinds++;
+                    return internalServer;
+                },
+            };
+        },
         chmod: async (...args) => {
             state.chmod.push(args);
             await permissions.promise;

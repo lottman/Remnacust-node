@@ -1,13 +1,15 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
 const path=require('node:path');
-const ts=require('typescript');
-const {createRequire}=require('node:module');
+const load=require('./load-typescript.cjs');
 const filename=path.join(__dirname,'../src/modules/xray-core/managed-core.store.ts');
-const local=createRequire(filename),ref={exports:{}};
-new Function('require','module','exports',ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(id=>id.startsWith('.')||id.startsWith('@')?{}:local(id),ref,ref.exports);
-const {validateCoreRelease,resolveCoreDownloadUrl}=ref.exports;
+const {validateCoreRelease,resolveCoreDownloadUrl}=load(filename,{
+ './port-plan-state':{},
+ './quota-ledger':{},
+ './quota-recovery-fence':{},
+ './user-quota':{},
+ '@common/utils/destination-rule':{},
+});
 const arch=process.arch==='x64'?'amd64':process.arch;
 const release={build:'1.1.9',arch,sha256:'a'.repeat(64),url:`https://github.com/lottman/Remnacust-core/releases/download/v1.1.9/remnacust-core-1.1.9-linux-${arch}`};
 test('default installs accept the pinned public repository without a host env override',()=>{

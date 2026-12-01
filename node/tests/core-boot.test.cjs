@@ -120,15 +120,53 @@ test('a supervised service restart keeps the authorized in-flight selection; onl
     assert.equal(JSON.parse(fs.readFileSync(path.join(f.root,'state.json'))).operation.status,'failed');
 });
 test('supervised legacy profile startup preserves its prepared download while container bootstrap uses the image baseline', t => {
+    const previous = process.env.REMNACUST_CORE_ALLOWED_HOSTS;
+    process.env.REMNACUST_CORE_ALLOWED_HOSTS = 'mirror.example';
+    t.after(() => {
+        if (previous === undefined) delete process.env.REMNACUST_CORE_ALLOWED_HOSTS;
+        else process.env.REMNACUST_CORE_ALLOWED_HOSTS = previous;
+    });
     const f = fixture(t), downloaded = f.stock + '-custom';
     fs.writeFileSync(downloaded,'prepared profile core');
+    const sha256 = createHash('sha256').update('prepared profile core').digest('hex');
+    const marker = path.join(path.dirname(f.stock), '.rw-core.json');
+    fs.writeFileSync(marker, JSON.stringify({url:'https://mirror.example/core',sha256}));
     fs.symlinkSync(downloaded,f.link);
     f.write({mode:'profile',paused:false});
     assert.equal(restoreCoreSelection(f.root,f.link,f.stock,false),false);
     assert.equal(fs.realpathSync(f.link),downloaded);
+    fs.writeFileSync(downloaded,'different profile core');
+    assert.throws(() => restoreCoreSelection(f.root,f.link,f.stock,false), /integrity/);
     assert.equal(f.run(),false);
     assert.equal(fs.realpathSync(f.link),f.stock);
 });
+test('legacy bootstrap chooses a verified local Core and falls back to the untouched bundle when it changes', t => {
+    const f = fixture(t), local = f.stock + '-bootstrap', bytes = 'verified local Core fixture';
+    const settings = {
+        REMNACUST_CORE_ALLOWED_HOSTS: 'mirror.example',
+        CUSTOM_CORE_URL: 'https://mirror.example/core',
+        CUSTOM_CORE_SHA256: createHash('sha256').update(bytes).digest('hex'),
+    };
+    for (const [name, value] of Object.entries(settings)) {
+        const previous = process.env[name];
+        process.env[name] = value;
+        t.after(() => {
+            if (previous === undefined) delete process.env[name];
+            else process.env[name] = previous;
+        });
+    }
+    fs.writeFileSync(local, bytes);
+    assert.equal(f.run(), false);
+    assert.equal(fs.realpathSync(f.link), local);
+    assert.equal(restoreCoreSelection(f.root, f.link, f.stock, false), false);
+
+    fs.writeFileSync(local, 'changed local Core fixture');
+    assert.throws(() => restoreCoreSelection(f.root, f.link, f.stock, false), /integrity check/);
+    assert.equal(f.run(), false);
+    assert.equal(fs.realpathSync(f.link), f.stock);
+    assert.equal(fs.readFileSync(f.stock, 'utf8'), 'bundled fixture');
+});
+
 test('tampered, missing and out-of-store binaries cannot be activated',t => {
     const f = fixture(t);
     f.write({mode:'managed',paused:false,binary:{...f.identity,path:f.stock}});
@@ -144,9 +182,10 @@ test('tampered, missing and out-of-store binaries cannot be activated',t => {
 test('absent journal permits first installation; corrupt journal cannot fall back to a different core',t => {
     const f = fixture(t);
     assert.equal(f.run(),false);
+    assert.equal(fs.realpathSync(f.link),f.stock);
     fs.writeFileSync(path.join(f.root,'state.json'),'{broken');
     assert.throws(f.run);
-    assert.equal(fs.existsSync(f.link),false);
+    assert.equal(fs.realpathSync(f.link),f.stock);
 });
 
 test('container downgrade cannot expose a core that ignores persisted quota reserves',t => {

@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import semver from 'semver';
 
+import { verifiedSelectedCore } from '../../modules/xray-core/core-integrity';
+
 const execFileAsync = promisify(execFile);
 const EXEC_TIMEOUT_MS = 3_000;
 
@@ -11,7 +13,10 @@ export interface ICoreVersion {
 }
 
 export async function readCoreVersion(path: string): Promise<ICoreVersion> {
-    const { stdout } = await execFileAsync(path, ['version'], { timeout: EXEC_TIMEOUT_MS });
+    const { stdout } = await execFileAsync(await verifiedSelectedCore(path), ['version'], {
+        timeout: EXEC_TIMEOUT_MS,
+        maxBuffer: 32_768,
+    });
 
     const raw = stdout.split('\n')[0]?.trim();
 
