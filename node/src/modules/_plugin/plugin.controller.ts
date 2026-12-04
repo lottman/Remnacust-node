@@ -1,10 +1,13 @@
-import { Body, Controller, Post, UseFilters, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 
-import { JwtDefaultGuard } from '@common/guards/jwt-guards';
+import { Body, Controller, Post, Res, UseFilters, UseGuards } from '@nestjs/common';
+
 import { HttpExceptionFilter } from '@common/exception';
+import { JwtDefaultGuard } from '@common/guards/jwt-guards';
 import { errorHandler } from '@common/helpers';
 import { PLUGIN_CONTROLLER, PLUGIN_ROUTES } from '@libs/contracts/api';
 
+import { withCoreLifecycleRequest } from '../xray-core/core-management';
 import {
     BlockIpsRequestDto,
     BlockIpsResponseDto,
@@ -14,8 +17,8 @@ import {
     UnblockIpsResponseDto,
 } from './dtos';
 import { SyncRequestDto, SyncResponseDto } from './dtos/sync.dto';
-import { NftService } from './services/nft.service';
 import { PluginService } from './plugin.service';
+import { NftService } from './services/nft.service';
 
 @UseFilters(HttpExceptionFilter)
 @UseGuards(JwtDefaultGuard)
@@ -27,8 +30,13 @@ export class PluginController {
     ) {}
 
     @Post(PLUGIN_ROUTES.SYNC)
-    public async sync(@Body() body: SyncRequestDto): Promise<SyncResponseDto> {
-        const response = await this.pluginService.sync(body);
+    public async sync(
+        @Body() body: SyncRequestDto,
+        @Res({ passthrough: true }) reply: Response,
+    ): Promise<SyncResponseDto> {
+        const response = await withCoreLifecycleRequest(reply, (signal) =>
+            this.pluginService.sync(body, signal),
+        );
         const data = errorHandler(response);
 
         return {

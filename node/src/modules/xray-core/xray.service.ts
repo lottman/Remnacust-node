@@ -187,8 +187,9 @@ export class XrayService implements OnApplicationBootstrap, OnModuleDestroy {
     public async startXray(
         body: StartXrayCommand.Request,
         ip: string,
+        signal?: AbortSignal,
     ): Promise<TResult<StartXrayResponseModel>> {
-        return coreManagement.run(() => this.startXrayLocked(body, ip));
+        return coreManagement.run(() => this.startXrayLocked(body, ip), { signal });
     }
 
     private async startXrayLocked(
@@ -775,12 +776,20 @@ export class XrayService implements OnApplicationBootstrap, OnModuleDestroy {
         }
     }
 
-    public async stopXray(args: {
-        withPluginCleanup?: boolean;
-        withOnlineCheck?: boolean;
-    }): Promise<TResult<StopXrayResponseModel>> {
-        this.watchdog?.disarm();
-        return coreManagement.run(() => this.stopXrayLocked(args));
+    public async stopXray(
+        args: {
+            withPluginCleanup?: boolean;
+            withOnlineCheck?: boolean;
+        },
+        signal?: AbortSignal,
+    ): Promise<TResult<StopXrayResponseModel>> {
+        return coreManagement.run(
+            async () => {
+                this.watchdog?.disarm();
+                return this.stopXrayLocked(args);
+            },
+            { signal },
+        );
     }
 
     private async stopXrayLocked(args: {

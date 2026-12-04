@@ -1,10 +1,23 @@
-import { Body, Controller, Get, Ip, Logger, Post, UseFilters, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+
+import {
+    Body,
+    Controller,
+    Get,
+    Ip,
+    Logger,
+    Post,
+    Res,
+    UseFilters,
+    UseGuards,
+} from '@nestjs/common';
 
 import { HttpExceptionFilter } from '@common/exception/http-exception.filter';
 import { JwtDefaultGuard } from '@common/guards/jwt-guards';
 import { errorHandler } from '@common/helpers/error-handler.helper';
 import { XRAY_CONTROLLER, XRAY_ROUTES } from '@libs/contracts/api';
 
+import { withCoreLifecycleRequest } from './core-management';
 import {
     GetNodeHealthCheckResponseDto,
     StartXrayRequestDto,
@@ -25,8 +38,11 @@ export class XrayController {
     public async startXray(
         @Body() body: StartXrayRequestDto,
         @Ip() ip: string,
+        @Res({ passthrough: true }) reply: Response,
     ): Promise<StartXrayResponseDto> {
-        const response = await this.xrayService.startXray(body, ip);
+        const response = await withCoreLifecycleRequest(reply, (signal) =>
+            this.xrayService.startXray(body, ip, signal),
+        );
         const data = errorHandler(response);
 
         return {
@@ -35,13 +51,14 @@ export class XrayController {
     }
 
     @Get(XRAY_ROUTES.STOP)
-    public async stopXray(): Promise<StopXrayResponseDto> {
+    public async stopXray(
+        @Res({ passthrough: true }) reply: Response,
+    ): Promise<StopXrayResponseDto> {
         this.logger.log('Remnawave requested to stop Xray.');
 
-        const response = await this.xrayService.stopXray({
-            withOnlineCheck: false,
-            withPluginCleanup: true,
-        });
+        const response = await withCoreLifecycleRequest(reply, (signal) =>
+            this.xrayService.stopXray({ withOnlineCheck: false, withPluginCleanup: true }, signal),
+        );
         const data = errorHandler(response);
 
         return {

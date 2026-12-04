@@ -9,7 +9,7 @@ function fixture() {
     const userQuota=load(path.join(ROOT,'user-quota.ts'));
     const management=load(path.join(ROOT,'core-management.ts'));
     const nest = {};
-    for (const name of ['UseGuards', 'Controller', 'Get', 'Post', 'Body', 'Headers']) nest[name] = () => () => {};
+    for (const name of ['UseGuards', 'Controller', 'Get', 'Post', 'Body', 'Headers', 'Res']) nest[name] = () => () => {};
     nest.ConflictException = nest.BadRequestException = nest.ServiceUnavailableException = class extends Error {};
     const { hostPolicySchema, HostPolicyController } = load(path.join(ROOT, 'host-policy.controller.ts'), {
         '@nestjs/common': nest,
@@ -44,8 +44,30 @@ function fixture() {
     },{getOrThrow:()=>'/private.sock'});
     controller.supported = async () => true;
     controller.versionCache = { supported: true, quotaReservesSupported: true, quotaFencesSupported:true, destinationRulesSupported: true };
-    return { state, schema: hostPolicySchema, controller };
+    return { state, schema: hostPolicySchema, controller, management: management.coreManagement };
 }
+
+test('panel policy delivery waits for active Core work before a config update', async () => {
+    const { EventEmitter } = require('node:events');
+    const { controller, management, state } = fixture();
+    controller.apply = async () => {
+        state.calls.push('apply');
+        return { response: { applied: true } };
+    };
+    const reply = new EventEmitter();
+    const release = management.acquire();
+    const waiting = controller.update(policy(), undefined, reply);
+    const outcome = waiting.catch((error) => error);
+    try {
+        await new Promise(setImmediate);
+        assert.deepEqual(state.calls, []);
+    } finally {
+        release();
+    }
+    assert.equal((await outcome).response?.applied, true);
+    assert.deepEqual(state.calls, ['apply']);
+    assert.equal(reply.listenerCount('close'), 0);
+});
 
 function userPolicy() {
     const value=policy();value.userQuota='remnacust-user-quota-reserves-v1';value.legacyGroups=['user:global'];value.legacyOwners={'123':{allowed:true,expiresAt:0}};

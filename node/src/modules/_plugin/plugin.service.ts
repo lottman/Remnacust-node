@@ -32,18 +32,24 @@ export class PluginService {
         private readonly queryBus: QueryBus,
     ) {}
 
-    public async sync(body: SyncRequestDto): Promise<TResult<GenericResponseModel>> {
-        return coreManagement.run(async () => {
-            if (body.portPlanDelivery) {
-                await this.portPlans.begin(body.portPlanDelivery);
-                await this.portPlans.notePluginInputs(
-                    body.portPlanDelivery,
-                    portPlanInputsHash(body.plugin),
-                );
-            } else if ((await this.portPlans.read())?.delivery)
-                throw new ConflictException('This node requires an owned port-plan delivery');
-            return this.syncLocked(body);
-        });
+    public async sync(
+        body: SyncRequestDto,
+        signal?: AbortSignal,
+    ): Promise<TResult<GenericResponseModel>> {
+        return coreManagement.run(
+            async () => {
+                if (body.portPlanDelivery) {
+                    await this.portPlans.begin(body.portPlanDelivery);
+                    await this.portPlans.notePluginInputs(
+                        body.portPlanDelivery,
+                        portPlanInputsHash(body.plugin),
+                    );
+                } else if ((await this.portPlans.read())?.delivery)
+                    throw new ConflictException('This node requires an owned port-plan delivery');
+                return this.syncLocked(body);
+            },
+            signal ? { signal } : undefined,
+        );
     }
 
     private async syncLocked(body: SyncRequestDto): Promise<TResult<GenericResponseModel>> {

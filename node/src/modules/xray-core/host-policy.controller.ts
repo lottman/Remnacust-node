@@ -1,3 +1,5 @@
+import type { Response } from 'express';
+
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, realpath, rename, stat, open, rm } from 'node:fs/promises';
 import { platform } from 'node:os';
@@ -12,6 +14,7 @@ import {
     Get,
     Headers,
     Post,
+    Res,
     ServiceUnavailableException,
     UseGuards,
 } from '@nestjs/common';
@@ -21,7 +24,7 @@ import { JwtDefaultGuard } from '@common/guards/jwt-guards';
 import { normalizeDestinationRule, isIpDestinationRule } from '@common/utils/destination-rule';
 
 import { CORE_INCARNATION, readCoreIncarnation } from './core-incarnation';
-import { coreManagement } from './core-management';
+import { coreManagement, withCoreLifecycleRequest } from './core-management';
 import { LiveCoreService } from './live-core.service';
 import {
     QUOTA_RESERVE_VERSION,
@@ -632,34 +635,46 @@ export class HostPolicyController {
     }
 
     @Post()
-    async update(@Body() body: unknown, @Headers(RECOVERY_POLICY_PROOF_HEADER) proof?: unknown) {
+    async update(
+        @Body() body: unknown,
+        @Headers(RECOVERY_POLICY_PROOF_HEADER) proof?: unknown,
+        @Res({ passthrough: true }) reply?: Response,
+    ) {
+        return withCoreLifecycleRequest(reply, (signal) => this.updatePolicy(body, proof, signal));
+    }
+
+    private async updatePolicy(body: unknown, proof?: unknown, signal?: AbortSignal) {
         const result = this.pending.then(() =>
-            coreManagement.run(async () => {
-                const result = await this.apply(body, undefined, proof);
-                if (
-                    (body as { userQuota?: unknown } | null)?.userQuota !== USER_QUOTA_VERSION ||
-                    !result.response.applied
-                )
-                    return result;
-                try {
-                    const process = await this.xray.getStatus();
-                    const core = await readCoreIncarnation(process);
-                    if (!process.up || !process.pid || !core)
-                        throw new Error('Missing core incarnation');
-                    await this.liveCore.requireUserQuota(
-                        `/proc/${process.pid}/exe`,
-                        this.config.getOrThrow('INTERNAL_SOCKET_PATH'),
-                        core,
-                    );
-                    if ((await readCoreIncarnation(await this.xray.getStatus())) !== core)
-                        throw new Error('Core restarted during quota requirement commit');
-                    return { response: { ...result.response, userQuotaRequired: true } };
-                } catch {
-                    throw new ServiceUnavailableException(
-                        'Xray has not persisted the user quota requirement',
-                    );
-                }
-            }),
+            coreManagement.run(
+                async () => {
+                    const result = await this.apply(body, undefined, proof);
+                    if (
+                        (body as { userQuota?: unknown } | null)?.userQuota !==
+                            USER_QUOTA_VERSION ||
+                        !result.response.applied
+                    )
+                        return result;
+                    try {
+                        const process = await this.xray.getStatus();
+                        const core = await readCoreIncarnation(process);
+                        if (!process.up || !process.pid || !core)
+                            throw new Error('Missing core incarnation');
+                        await this.liveCore.requireUserQuota(
+                            `/proc/${process.pid}/exe`,
+                            this.config.getOrThrow('INTERNAL_SOCKET_PATH'),
+                            core,
+                        );
+                        if ((await readCoreIncarnation(await this.xray.getStatus())) !== core)
+                            throw new Error('Core restarted during quota requirement commit');
+                        return { response: { ...result.response, userQuotaRequired: true } };
+                    } catch {
+                        throw new ServiceUnavailableException(
+                            'Xray has not persisted the user quota requirement',
+                        );
+                    }
+                },
+                signal ? { signal } : undefined,
+            ),
         );
         this.pending = result.catch(() => undefined);
         return result;

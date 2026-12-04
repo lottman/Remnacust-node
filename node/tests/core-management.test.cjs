@@ -30,6 +30,92 @@ test('a detached old async context cannot enter a different operation without ac
     const release=barrier.acquire();resume();await assert.rejects(late,error=>error.getStatus()===503);release();
 });
 
+test('a waiting lifecycle command runs before new background work', async () => {
+    const { CoreManagementBarrier } = load('modules/xray-core/core-management.ts');
+    const barrier = new CoreManagementBarrier();
+    const release = barrier.acquire();
+    const calls = [];
+    const lifecycle = barrier.run(async () => {
+        assert.equal(barrier.isOwned(), true);
+        calls.push('lifecycle');
+        await barrier.run(async () => calls.push('nested'));
+    }, {});
+    await assert.rejects(barrier.run(async () => {}, {}), (error) => error.getStatus() === 503);
+    release();
+    assert.deepEqual(await barrier.tryRun(async () => calls.push('background')), { entered: false });
+    await lifecycle;
+    await barrier.run(async () => calls.push('background'));
+    assert.deepEqual(calls, ['lifecycle', 'nested', 'background']);
+});
+
+test('a disconnected lifecycle caller cannot mutate Core after wait or reservation', async () => {
+    const { CoreManagementBarrier } = load('modules/xray-core/core-management.ts');
+    for (const reserved of [false, true]) {
+        const barrier = new CoreManagementBarrier();
+        const release = barrier.acquire();
+        const controller = new AbortController();
+        const command = barrier.run(async () => assert.fail('disconnected request ran'), {
+            signal: controller.signal,
+        });
+        if (reserved) release();
+        controller.abort();
+        await assert.rejects(command, { name: 'AbortError' });
+        release();
+        assert.equal(barrier.isBusy(), false);
+        await barrier.run(async () => {}, {});
+    }
+});
+
+test('a lifecycle wait expires and releases the pending slot', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { CoreManagementBarrier } = load('modules/xray-core/core-management.ts');
+    const barrier = new CoreManagementBarrier();
+    const release = barrier.acquire();
+    const command = barrier.run(async () => assert.fail('expired request ran'), {});
+    const rejected = assert.rejects(command, (error) => error.getStatus() === 503);
+    t.mock.timers.tick(3000);
+    await rejected;
+    const retry = barrier.run(async () => 'applied', {});
+    release();
+    assert.equal(await retry, 'applied');
+});
+
+test('closing the HTTP response prevents a waiting start or stop from reaching Core', async () => {
+    const { EventEmitter } = require('node:events');
+    const management = load('modules/xray-core/core-management.ts');
+    const { CoreManagementBarrier } = management;
+    const { XrayController } = load('modules/xray-core/xray.controller.ts', {
+        '@common/exception/http-exception.filter': { HttpExceptionFilter: class {} },
+        '@common/guards/jwt-guards': { JwtDefaultGuard: class {} },
+        '@common/helpers/error-handler.helper': { errorHandler: (value) => value },
+        '@libs/contracts/api': {
+            XRAY_CONTROLLER: 'xray',
+            XRAY_ROUTES: { START: 'start', STOP: 'stop', NODE_HEALTH_CHECK: 'health', LOGS: 'logs' },
+        },
+        './dtos/': {},
+        './core-management': management,
+        './xray.service': {},
+    });
+    for (const command of ['start', 'stop']) {
+        const barrier = new CoreManagementBarrier();
+        const run = (signal) => barrier.run(async () => assert.fail('closed request ran'), { signal });
+        const controller = new XrayController({
+            startXray: (_body, _ip, signal) => run(signal),
+            stopXray: (_args, signal) => run(signal),
+        });
+        const reply = new EventEmitter();
+        const release = barrier.acquire();
+        const response =
+            command === 'start' ? controller.startXray({}, '127.0.0.1', reply) : controller.stopXray(reply);
+        const rejected = assert.rejects(response, { name: 'AbortError' });
+        reply.emit('close');
+        release();
+        await rejected;
+        assert.equal(reply.listenerCount('close'), 0);
+        assert.equal(barrier.isBusy(), false);
+    }
+});
+
 test('device removal cannot be acknowledged during checkpoint replacement, and retry reaches the actual handler',async()=>{
     const management=load('modules/xray-core/core-management.ts');
     const types=load('common/types/result.type.ts');

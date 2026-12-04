@@ -36,6 +36,24 @@ test('owned plugin removal does not stop the core and old or unversioned owners 
     await assert.rejects(f.service.sync({plugin:null}),/owned port-plan delivery/);
     assert.deepEqual(f.calls,[]);
 });
+test('panel plugin preparation waits for active Core work before a config update', async (t) => {
+    const f = await fixture(t);
+    const release = barrier.coreManagement.acquire();
+    const waiting = f.service.sync(
+        { plugin: null, portPlanDelivery: f.target },
+        new AbortController().signal,
+    );
+    const outcome = waiting.catch((error) => error);
+    try {
+        await new Promise(setImmediate);
+        assert.deepEqual(f.calls, []);
+    } finally {
+        release();
+    }
+    assert.equal((await outcome).response?.accepted, true);
+    assert.deepEqual(f.calls, ['reset', 'clean', 'nft']);
+});
+
 test('invalid owned plugin config cannot clean state or stop the existing core',async t=>{
     const f=await fixture(t);const result=await f.service.sync({plugin:{uuid:'bad',name:'invalid',config:{}},portPlanDelivery:f.target});
     assert.equal(result.response.accepted,false);assert.deepEqual(f.calls,[]);
