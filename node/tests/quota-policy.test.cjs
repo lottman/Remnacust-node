@@ -41,7 +41,7 @@ function fixture() {
     const controller = new HostPolicyController({ getStatus: async () => state.core },{
         hasUserQuotaRequirement:core=>!!core&&state.requiredCore===core,
         requireUserQuota:async(...args)=>{state.calls.push(['require-user-quota',...args]);if(state.requirementError)throw Error('checkpoint unavailable');state.requiredCore=args[2];},
-    },{getOrThrow:()=>'/private.sock'});
+    },{getOrThrow:key=>({INTERNAL_SOCKET_PATH:'/private/internal.sock',XTLS_API_SOCKET_PATH:'/private/api.sock'})[key]});
     controller.supported = async () => true;
     controller.versionCache = { supported: true, quotaReservesSupported: true, quotaFencesSupported:true, destinationRulesSupported: true };
     return { state, schema: hostPolicySchema, controller, management: management.coreManagement };
@@ -100,7 +100,7 @@ test('policy acknowledgement waits for a persisted requirement and invalidates t
     state.core={up:true,pid:7};state.coreProcessId=core;state.existing=JSON.stringify({...value,generation:'saved',expiresAt:Date.now()+90000});state.applied=JSON.stringify({pid:7,generation:'saved',quotaReserves:CAP,userQuotaReserves:value.userQuota});
     assert.equal((await controller.status()).response.applied,false);
     const result=await controller.update(value);assert.equal(result.response.applied,true);assert.equal(result.response.userQuotaRequired,true);
-    assert.deepEqual(state.calls.find(call=>call[0]==='require-user-quota'),['require-user-quota','/proc/7/exe','/private.sock',core]);assert.equal((await controller.status()).response.applied,true);
+    assert.deepEqual(state.calls.find(call=>call[0]==='require-user-quota'),['require-user-quota','/proc/7/exe','/private/api.sock',core]);assert.equal((await controller.status()).response.applied,true);
     state.coreProcessId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';assert.equal((await controller.status()).response.applied,false);
     state.requirementError=true;await assert.rejects(controller.update(value),/persisted the user quota requirement/);assert.equal((await controller.status()).response.applied,false);
 });

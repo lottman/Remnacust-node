@@ -112,7 +112,7 @@ export class UsageReceiptController {
         const args = [
             'api',
             'usage-receipt',
-            `--server=unix:${this.config.getOrThrow('INTERNAL_SOCKET_PATH')}`,
+            `--server=unix:${this.config.getOrThrow('XTLS_API_SOCKET_PATH')}`,
             '--timeout=10',
             `--action=${request.action}`,
             `--stream=${request.stream}`,

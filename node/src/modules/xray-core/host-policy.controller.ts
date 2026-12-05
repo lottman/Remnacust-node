@@ -661,7 +661,7 @@ export class HostPolicyController {
                             throw new Error('Missing core incarnation');
                         await this.liveCore.requireUserQuota(
                             `/proc/${process.pid}/exe`,
-                            this.config.getOrThrow('INTERNAL_SOCKET_PATH'),
+                            this.config.getOrThrow('XTLS_API_SOCKET_PATH'),
                             core,
                         );
                         if ((await readCoreIncarnation(await this.xray.getStatus())) !== core)
