@@ -110,7 +110,7 @@
       "@nestjs/core": "$@nestjs/core"
     },
     "@nestjs/cli": {
-      "minimatch": "11.0.8"
+      "minimatch": "11.0.10"
     }
   },
   "engines": {
