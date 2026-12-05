@@ -24,10 +24,10 @@ The starting baseline is **1 CPU and 1 GiB RAM**, without a guaranteed user coun
 Create a node in the panel and obtain its connection key:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/lottman/Remnacust-installer/main/Install.sh) @ install-node
+bash <(curl -fsSL https://raw.githubusercontent.com/lottman/Remnacust-installer/main/Install.sh)
 ```
 
-The command downloads the latest stable installer. Press Enter at the version prompt to select Latest; `--version` is only needed to pin a specific release.
+The command downloads the latest stable installer. In the menu, choose **Установить ноду и Xray** (Install the node and Xray). Press Enter at the version prompt to select Latest; `--version` is only needed to pin a specific release.
 
 Enter the key and API port (default `2222`); the panel setting must match. For client traffic, separately assign a profile, enable an inbound, allow it for a squad and create a host with the required address and port.
 

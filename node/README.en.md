@@ -9,7 +9,7 @@ Agent **1.1.36** is based on Remnawave Node 3.4.3. Coordinated components are In
 Download the latest stable installer and open its interactive menu:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/lottman/Remnacust-installer/main/Install.sh) @ install
+bash <(curl -fsSL https://raw.githubusercontent.com/lottman/Remnacust-installer/main/Install.sh)
 ```
 
 ## For operators
