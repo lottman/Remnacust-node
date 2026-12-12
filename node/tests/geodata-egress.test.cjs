@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { EventEmitter } = require('node:events');
-const { mkdtemp, readFile, rm, stat, writeFile } = require('node:fs/promises');
+const { mkdtemp, readdir, readFile, rm, stat, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
-const { join } = require('node:path');
+const { dirname, join } = require('node:path');
 const { Readable } = require('node:stream');
 const test = require('node:test');
 const load = require('./load-typescript.cjs');
@@ -211,6 +211,7 @@ test('header and streaming size limits preserve the previous file and remove sta
         );
         assert.equal(await readFile(file, 'utf8'), 'previous asset');
         await assert.rejects(stat(file + '.download'), { code: 'ENOENT' });
+        assert.deepEqual(await readdir(dirname(file)), ['geoip.dat']);
     }
 });
 
@@ -288,4 +289,32 @@ test('geodata preparation opts into the policy, preserves existing assets and re
     assert.equal(protectedStream.mock.callCount(), 1);
     assert.equal(fetch.mock.callCount(), 0);
     assert.deepEqual(messages, ['Failed to download geodata asset "geoip.dat".']);
+});
+
+test('concurrent download failures cannot remove a different transfer or publish partial data', async (t) => {
+    const dir = await fixtureDirectory(t);
+    const file = join(dir, 'geoip.dat');
+    const { downloadFile } = load(join(utils, 'download-file.ts'), {}, { fetch: unexpected });
+    const waiting = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    const body = Readable.from((async function* () {
+        yield Buffer.from('initial');
+        started.resolve();
+        await waiting.promise;
+        yield Buffer.from(' final');
+    })());
+    const first = downloadFile(exampleUrl, file, { openStream: async () => ({ body }) });
+    await started.promise;
+    try {
+        await assert.rejects(downloadFile(exampleUrl, file, {
+            openStream: async () => ({ body: Readable.from([Buffer.from('too long')]) }),
+            maxSize: 1,
+        }), /body exceeds/);
+        await assert.rejects(stat(file), { code: 'ENOENT' });
+    } finally {
+        waiting.resolve();
+    }
+    await first;
+    assert.equal(await readFile(file, 'utf8'), 'initial final');
+    assert.deepEqual(await readdir(dir), ['geoip.dat']);
 });

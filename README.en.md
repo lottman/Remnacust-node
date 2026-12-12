@@ -8,16 +8,16 @@ The Remnacust agent receives panel configuration, manages Xray and reports stati
 
 | Component | Version |
 | --- | --- |
-| Installer | [1.2.178](https://github.com/lottman/Remnacust-installer/releases/tag/v1.2.178) |
-| Panel and subscription page | [1.1.7.135](https://github.com/lottman/Remnacust-panel/releases/tag/v1.1.7.135) |
-| Node | [1.1.41](https://github.com/lottman/Remnacust-node/releases/tag/v1.1.41), based on Remnawave Node 3.4.6 |
-| Core | [1.1.22](https://github.com/lottman/Remnacust-core/releases/tag/v1.1.22), Xray v26.11.9 |
+| Installer | [1.2.200](https://github.com/lottman/Remnacust-installer/releases/tag/v1.2.200) |
+| Panel and subscription page | [1.1.7.155](https://github.com/lottman/Remnacust-panel/releases/tag/v1.1.7.155) |
+| Node | [1.1.43](https://github.com/lottman/Remnacust-node/releases/tag/v1.1.43), based on Remnawave Node 3.4.6 |
+| Core | [1.1.24](https://github.com/lottman/Remnacust-core/releases/tag/v1.1.24), Xray v26.11.9 |
 
 The agent and core have independent versions. Updating the panel does not update remote nodes. The current branch may contain unreleased changes.
 
 ## VPS installation
 
-Installer 1.2.173 supports **Ubuntu 22.04/24.04/26.04 LTS and Debian 12/13**, Linux **amd64/arm64**.
+Installer 1.2.200 supports **Ubuntu 22.04/24.04/26.04 LTS and Debian 12/13**, Linux **amd64/arm64**.
 
 The starting baseline is **1 CPU and 1 GiB RAM**, without a guaranteed user count, connection count or throughput. Resource use depends on transport, rules, encryption and load. VPS deployments use ready Docker images; Node.js and Go are not needed on the host.
 
@@ -111,7 +111,7 @@ Health checks distinguish Node API availability from fresh Core confirmation. A 
 
 ## Node 1.1.35 / Core 1.1.21
 
-Updates the bundled custom Core, Node.js 26.13.1 LTS and compatible dependencies. Preserves core modes, quotas, state recovery and readiness checks. [1.1.35](docs/releases/1.1.35.md).
+Updates the bundled custom Core, Node.js 26.15.0 LTS and compatible dependencies. Preserves core modes, quotas, state recovery and readiness checks. [1.1.35](docs/releases/1.1.35.md).
 
 ## Node 1.1.34 / Core 1.1.20
 
@@ -121,13 +121,13 @@ Fixes private API readiness, first configuration acknowledgement and recovery af
 
 After local checkpoint recovery, the first ordinary profile may replace incompatible global settings automatically, with configuration validation and checked rollback. This case does not require a separate manual restart after migration. Already acknowledged profiles and mandatory live plans do not gain this permission; later global changes still require maintenance. The initial replacement can briefly interrupt connections.
 
-Runtime moves to Node.js 26.13 LTS. The image contains custom Core 1.1.19 (`/usr/local/bin/xray`) and stock Xray v26.11.9 (`/usr/local/bin/xray-default`). The panel's global mode defaults to custom. Default is checked before replacing the process and rejects incompatible quotas, policies or live port plans; journals are retained and limits are not silently removed. Changing binaries uses restart and verified rollback and can interrupt connections. A verified managed custom Core is preserved for compatible custom applies.
+Runtime moves to Node.js 26.15 LTS. The image contains custom Core 1.1.19 (`/usr/local/bin/xray`) and stock Xray v26.11.9 (`/usr/local/bin/xray-default`). The panel's global mode defaults to custom. Default is checked before replacing the process and rejects incompatible quotas, policies or live port plans; journals are retained and limits are not silently removed. Changing binaries uses restart and verified rollback and can interrupt connections. A verified managed custom Core is preserved for compatible custom applies.
 
 Process display names are now `rc-node` and `rc-core` (Core on Linux); the `rw-core` path and management contracts remain compatible. The Core packager rejects incomplete vendored uTLS/olcRTC inputs before writing outputs; Core 1.1.19 is bundled. The previous release's offline recovery fixes remain included, without extending expiry or quotas. [Node changes](docs/releases/1.1.33.md) · [Core changes](https://github.com/lottman/Remnacust-core/blob/main/docs/releases/1.1.19.md).
 
 ## Build and documentation
 
-Agent development requires **Node.js 26.13 LTS**; building Core itself requires **Go 1.27.4**. From the repository root:
+Agent development requires **Node.js 26.15 LTS**; building Core itself requires **Go 1.27.5**. From the repository root:
 
 ```bash
 docker build -f node/docker/Dockerfile -t remnacust-node:local node

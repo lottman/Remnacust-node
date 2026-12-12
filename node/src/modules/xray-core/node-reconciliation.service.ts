@@ -62,7 +62,6 @@ export class NodeReconciliationService implements OnApplicationBootstrap, OnModu
         if (
             !value ||
             !this.enrollment ||
-            value.url !== this.enrollment.url ||
             value.token !== this.enrollment.token
         )
             return true;

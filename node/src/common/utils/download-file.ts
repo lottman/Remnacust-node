@@ -1,8 +1,7 @@
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 
-import { createHash } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
-import { rename, rm } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { open, rename, rm } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -67,7 +66,8 @@ export async function downloadFile(
         expectedSha256,
     } = options;
 
-    const tmpPath = `${path}.download`;
+    const tmpPath = `${path}.${randomUUID()}.download`;
+    let staged = false;
     const controller = new AbortController();
 
     const idle = setTimeout(
@@ -84,6 +84,7 @@ export async function downloadFile(
         idle.refresh();
 
         if (Number(contentLength) > maxSize) {
+            body.destroy();
             throw new Error(`content-length exceeds ${maxSize} bytes`);
         }
 
@@ -91,6 +92,8 @@ export async function downloadFile(
 
         let size = 0;
 
+        const file = await open(tmpPath, 'wx', 0o600);
+        staged = true;
         await pipeline(
             body,
             async function* (chunks) {
@@ -106,7 +109,8 @@ export async function downloadFile(
                     yield chunk;
                 }
             },
-            createWriteStream(tmpPath),
+            file.createWriteStream(),
+            { signal },
         );
 
         if (size === 0) throw new Error('empty response body');
@@ -121,7 +125,13 @@ export async function downloadFile(
 
         return { sha256, size };
     } catch (error) {
-        await rm(tmpPath, { force: true }).catch(() => void 0);
+        if (staged) {
+            try {
+                await rm(tmpPath, { force: true });
+            } catch (cleanupError) {
+                throw new AggregateError([error, cleanupError], 'Download cleanup failed');
+            }
+        }
 
         throw error;
     } finally {

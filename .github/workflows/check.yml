@@ -12,17 +12,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: 26.13.1
+          node-version: 26.15.0
           package-manager-cache: false
-      - name: Use npm 12.2.2
-        run: npm install --global --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org npm@12.2.2 && test "$(npm --version)" = "12.2.2"
+      - name: Use npm 12.2.3
+        run: npm install --global --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org npm@12.2.3 && test "$(npm --version)" = "12.2.3"
       - run: npm ci
       - run: npm audit --package-lock-only --audit-level=low
       - run: npm run typecheck
       - run: node --test tests/*.test.cjs
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache-dependency-path: node/docker/remnacust-core.tar.gz.sha256
       - name: Verify automatic listener replacement and rollback with the current verified core
         env:

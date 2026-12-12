@@ -5,7 +5,7 @@ import { XtlsApi } from '@remnawave/xtls-sdk';
 import { InjectXtls } from '@remnawave/xtls-sdk-nestjs';
 
 import { fail, ok, TResult } from '@common/types';
-import { getNetworkAddresses, getSystemStats } from '@common/utils/get-system-stats';
+import { getNetworkAddresses, getSystemInfo, getSystemStats } from '@common/utils/get-system-stats';
 import type { GetNetworkAddressesCommand } from '@libs/contracts/commands';
 import { ERRORS } from '@libs/contracts/constants';
 
@@ -115,11 +115,11 @@ export class StatsService {
             const bindingTraffic = this.internalService.hasProfileBindings()
                 ? await readProfileTraffic(this.xtlsSdk).catch(() => null)
                 : null;
-            let ipAddresses: string[] | undefined;
+            let hostInfo: ReturnType<typeof getSystemInfo> | undefined;
             try {
-                ipAddresses = getNetworkAddresses().addresses;
+                hostInfo = getSystemInfo();
             } catch {
-                ipAddresses = undefined;
+                this.logger.warn('Host metadata unavailable for this telemetry sample');
             }
 
             return {
@@ -137,7 +137,8 @@ export class StatsService {
                     },
                     this.internalService.hasConfiguration(),
                     bindingTraffic,
-                    ipAddresses,
+                    hostInfo?.ipAddresses,
+                    hostInfo,
                 ),
             };
         } catch (error) {

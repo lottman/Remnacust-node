@@ -92,6 +92,10 @@ test('a failed check-in sent before a successful start cannot invalidate that st
 test('older device revisions cannot overwrite a newer acknowledged node state',async()=>{
     const {service}=fixture(); await service.onApplicationBootstrap();
     assert.equal(service.accepts({...enrollment,revision:'11'}),false);
+    const moved = { ...enrollment, url: enrollment.url.replace('panel.example.com', 'new.example.com') };
+    assert.notEqual(moved.url, enrollment.url);
+    assert.equal(service.accepts({ ...moved, revision: '11' }), false);
+    assert.equal(service.accepts({ ...moved, revision: '13' }), true);
     assert.equal(service.accepts({...enrollment,revision:'12'}),true);
     assert.equal(service.accepts({...enrollment,revision:'13'}),true);
     assert.equal(service.accepts({...enrollment,token:'b'.repeat(43),revision:'0'}),true);

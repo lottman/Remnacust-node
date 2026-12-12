@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { NetworkAddressesSchema, NodeSystemStatsSchema, ProfileTrafficSchema } from '../../models';
+import { NetworkAddressesSchema, NodeSystemInfoSchema, NodeSystemStatsSchema, ProfileTrafficSchema } from '../../models';
 import { REST_API } from '../../api';
 export namespace GetSystemStatsCommand {
     export const url = REST_API.STATS.GET_SYSTEM_STATS;
@@ -30,6 +30,7 @@ export namespace GetSystemStatsCommand {
             }),
             system: z.object({
                 stats: NodeSystemStatsSchema,
+                hostInfo: NodeSystemInfoSchema.optional(),
                 info: z.object({ ipAddresses: NetworkAddressesSchema }).optional(),
             }),
         }),

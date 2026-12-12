@@ -1,7 +1,7 @@
 # BuildKit is required for cache mounts.
 
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS build
-RUN npm install --global --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org npm@12.2.2 && test "$(npm --version)" = "12.2.2"
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS build
+RUN npm install --global --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org npm@12.2.3 && test "$(npm --version)" = "12.2.3"
 
 WORKDIR /opt/app
 
@@ -19,7 +19,7 @@ RUN npm run build \
     && chmod +x dist/cli.js
 
 
-FROM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS xray-device-build
+FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS xray-device-build
 
 ARG XRAY_CORE_VERSION=v26.11.9
 ARG XRAY_CORE_COMMIT=676eaf66f8f05d4d558ee7a74b4736623d3feeb9
@@ -38,7 +38,7 @@ RUN go test github.com/refraction-networking/utls -run '^TestRemnacustCertificat
     && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/xtls/xray-core/core.build=Remnacust-${CORE_VERSION}" -o /tmp/xray ./main
 
 
-FROM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS xray-default-build
+FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS xray-default-build
 
 ARG XRAY_DEFAULT_COMMIT=676eaf66f8f05d4d558ee7a74b4736623d3feeb9
 ARG XRAY_DEFAULT_SOURCE_SHA256=05623c5394d82870edcfdd9355169b05453da133544355012b2cd1874e67f100
@@ -59,7 +59,7 @@ RUN export LC_ALL=C \
     && CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -ldflags "-s -w -X github.com/xtls/xray-core/core.build=Upstream-SecurityDeps" -o /tmp/xray ./main
 
 
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS xray
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS xray
 
 ARG XRAY_CORE_VERSION=v26.11.9
 ARG UPSTREAM_REPO=XTLS
@@ -83,7 +83,7 @@ RUN apk add --no-cache curl \
     && rm -rf "/tmp/${ARCHIVE}" /tmp/xray /tmp/xray.dgst
 
 
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS asn
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS asn
 
 ARG ASN_LMDB_URL=https://github.com/remnawave/asn-index/releases/latest/download/asn-prefixes.lmdb.zst
 
@@ -98,7 +98,7 @@ RUN mkdir -p /usr/local/share/asn \
     && rm -f /tmp/asn-prefixes.lmdb.zst
 
 
-FROM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS geocheck
+FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS geocheck
 ARG GEOCHECK_VERSION=0.3.0
 ARG GEOCHECK_COMMIT=50e084bb3ed34b55fc6839fe0dc4bafd9fe275fc
 RUN apk add --no-cache git
@@ -115,16 +115,16 @@ RUN git init . \
 FROM scratch AS integration-bin
 
 
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS certificates
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS certificates
 RUN apk add --no-cache ca-certificates
 
-FROM node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 COPY --from=certificates /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
 ARG S6_OVERLAY_VERSION=3.2.3.2
 
 LABEL org.opencontainers.image.title="Remnacust Node"
-LABEL org.opencontainers.image.version="1.1.41"
+LABEL org.opencontainers.image.version="1.1.43"
 LABEL org.opencontainers.image.description="Remnacust Node with built-in XRay Core"
 LABEL org.opencontainers.image.url="https://github.com/lottman/Remnacust-node"
 LABEL org.opencontainers.image.source="https://github.com/lottman/Remnacust-node"

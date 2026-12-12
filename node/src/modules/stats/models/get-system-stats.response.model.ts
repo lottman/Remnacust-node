@@ -1,4 +1,4 @@
-import { TNodeSystemStats, ProfileTrafficSnapshot } from '@libs/contracts/models';
+import { TNodeSystemInfo, TNodeSystemStats, ProfileTrafficSnapshot } from '@libs/contracts/models';
 
 interface IXrayStats {
     numGoroutine: number;
@@ -24,6 +24,7 @@ export class GetSystemStatsResponseModel {
     public plugins: IPluginStats;
     public system: {
         stats: TNodeSystemStats;
+        hostInfo?: TNodeSystemInfo;
         info?: { ipAddresses: string[] };
     };
 
@@ -34,11 +35,13 @@ export class GetSystemStatsResponseModel {
         public readonly userStateSynchronized = false,
         public readonly bindingTraffic: ProfileTrafficSnapshot | null = null,
         ipAddresses?: string[],
+        hostInfo?: TNodeSystemInfo,
     ) {
         this.xrayInfo = xrayInfo;
         this.plugins = plugins;
         this.system = {
             stats: systemStats,
+            ...(hostInfo ? { hostInfo } : {}),
             ...(ipAddresses === undefined ? {} : { info: { ipAddresses } }),
         };
     }

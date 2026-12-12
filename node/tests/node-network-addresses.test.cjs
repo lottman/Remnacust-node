@@ -199,7 +199,11 @@ test('every successful system-stats telemetry response carries fresh IP metadata
     const second = GetSystemStatsCommand.ResponseSchema.parse(await f.controller.getSystemStats());
     assert.deepEqual(second.response.system.info, { ipAddresses: ['192.0.2.2', '2001:db8::2'] });
     assert.equal(f.state.scans, 2);
-    const { info, ...legacySystem } = second.response.system;
+    assert.equal(second.response.system.hostInfo.cpus, os.cpus().length);
+    assert.equal(second.response.system.hostInfo.memoryTotal, os.totalmem());
+    assert.equal(second.response.system.hostInfo.hostname, os.hostname());
+    assert.deepEqual(second.response.system.hostInfo.ipAddresses, second.response.system.info.ipAddresses);
+    const { info, hostInfo, ...legacySystem } = second.response.system;
     assert.equal(
         GetSystemStatsCommand.ResponseSchema.safeParse({
             response: { ...second.response, system: legacySystem },
