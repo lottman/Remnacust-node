@@ -237,6 +237,14 @@ export class XrayService implements OnApplicationBootstrap, OnModuleDestroy {
         let restoreFlavorConfiguration: (() => void) | undefined;
 
         try {
+            if (
+                this.reconciliation &&
+                !this.reconciliation.accepts(body.internals.reconciliation)
+            ) {
+                throw new Error(
+                    'An older device revision cannot replace the configuration already applied by this node',
+                );
+            }
             const geodata = body.xrayConfig.geodata as Record<string, unknown> | undefined;
             flavorRequested = geodata?.remnacustCoreFlavor !== undefined;
             const graphPlan = rawProfileGraphs as
@@ -336,14 +344,6 @@ export class XrayService implements OnApplicationBootstrap, OnModuleDestroy {
                     preserveRunningCore = (await this.xrayProcess.getStatus()).up;
                     if (!preserveRunningCore) this.isXrayOnline = false;
                 }
-            }
-            if (
-                this.reconciliation &&
-                !this.reconciliation.accepts(body.internals.reconciliation)
-            ) {
-                throw new Error(
-                    'An older device revision cannot replace the configuration already applied by this node',
-                );
             }
             if (portPlan) await this.portPlans.begin(portPlan);
             if (!this.isXrayOnline && !body.internals.forceRestart) {

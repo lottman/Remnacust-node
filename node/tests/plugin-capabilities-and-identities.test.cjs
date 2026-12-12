@@ -91,8 +91,13 @@ test('owner exceptions cover all device/host keys, without matching malformed pr
     const calls = [], handler = new XrayWebhookHandler({ torrentBlocker: state }, { blockIp: async ip => calls.push(ip) });
     const identity = `42~${'a'.repeat(24)}~h${'b'.repeat(32)}`;
     const webhook = { level: 0, protocol: 'bittorrent', network: 'tcp', source: '203.0.113.77:30000', destination: 'peer.example.test:6881', routeTarget: null, originalTarget: null, inboundTag: 'test', inboundName: null, inboundLocal: null, outboundTag: 'block', ts: 1, email: identity };
+    const messages = [];
+    const capture = (...args) => messages.push(args.join(' '));
+    handler.logger = { log: capture, debug: capture, error: capture, warn: capture };
     await handler.handle({ webhook }); assert.deepEqual(calls, []); assert.deepEqual(state.flushReports(), []);
     state.setIgnoredUsers([]); await handler.handle({ webhook }); assert.deepEqual(calls, ['203.0.113.77']);
+    for (const value of [identity, '203.0.113.77', 'peer.example.test'])
+        assert.equal(messages.join(' ').includes(value), false);
     const [report] = state.flushReports();
     assert.equal(report.actionReport.userId, '42'); assert.equal(report.xrayReport.email, identity);
 });

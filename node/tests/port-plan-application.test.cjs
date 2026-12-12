@@ -321,3 +321,13 @@ test('cold start failure cannot retain synchronized users or acknowledge a confi
         assert.equal(f.state.calls.includes('enroll'), false);
     }
 });
+
+test('an older panel revision is rejected before planning or preparing a core transition', async () => {
+    const f = fixture();
+    f.service.reconciliation.accepts = () => false;
+    f.request.xrayConfig.geodata = { remnacustCoreFlavor: 'default' };
+    f.service.coreLoaderService.inspectFlavor = async () => f.state.calls.push('inspect');
+    const result = await f.run();
+    assert.match(result.response.error, /older device revision/);
+    assert.deepEqual(f.state.calls, []);
+});

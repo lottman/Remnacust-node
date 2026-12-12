@@ -29,11 +29,9 @@ export class XrayWebhookHandler implements IEventHandler<XrayWebhookEvent> {
 
             const parsed = await XrayWebhookSchema.safeParseAsync(event.webhook);
             if (!parsed.success) {
-                this.logger.error(`Invalid webhook: ${JSON.stringify(parsed.error)}`);
+                this.logger.error('Invalid Xray webhook');
                 return;
             }
-
-            this.logger.debug(JSON.stringify(parsed.data, null, 2));
 
             const webhook = parsed.data;
 
@@ -57,11 +55,9 @@ export class XrayWebhookHandler implements IEventHandler<XrayWebhookEvent> {
                 await this.nftService.blockIp(ip, blockDuration);
                 blocked = true;
 
-                this.logger.log(
-                    `[TORRENT-BLOCKER] IP: ${ip}, user: ${webhook.email}, blocked: ${blocked}, duration: ${blockDuration}s`,
-                );
-            } catch (error) {
-                this.logger.error(`Failed to block IP ${ip}: ${error}`);
+                this.logger.log(`[TORRENT-BLOCKER] Applied panel rule for ${blockDuration}s`);
+            } catch {
+                this.logger.error('Could not apply the torrent blocker rule');
             }
 
             const report: TorrentBlockerReportModel = {
@@ -83,8 +79,8 @@ export class XrayWebhookHandler implements IEventHandler<XrayWebhookEvent> {
             if (webhookUrl) {
                 sendWebhook(webhookUrl, report);
             }
-        } catch (error) {
-            this.logger.error(`Error in Event XrayWebhookHandler: ${error}`);
+        } catch {
+            this.logger.error('Xray webhook processing failed');
         } finally {
             this.logger.debug(`Webhook handled in: ${formatExecutionTime(ct)}`);
         }
