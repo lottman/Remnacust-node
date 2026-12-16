@@ -53,6 +53,36 @@ test('node keeps every configured policy level and enforces accounting on each',
     assert.deepEqual(config, before, 'Generating the private API must not change the saved profile');
 });
 
+test('torrent detection inspects payload without enabling dormant redirects or mutating profiles', () => {
+    const config = {
+        inbounds: [
+            { protocol: 'vless' },
+            { protocol: 'trojan', sniffing: { enabled: false, destOverride: ['tls'] } },
+            { protocol: 'shadowsocks', sniffing: { enabled: true, metadataOnly: true, destOverride: ['fakedns', 'tls'] } },
+            { protocol: 'hysteria', sniffing: { enabled: true, routeOnly: true, destOverride: ['http'] } },
+            { protocol: 'socks' },
+        ],
+        routing: { rules: [{ ruleTag: 'report', outboundTag: 'block' }] },
+    };
+    const before = structuredClone(config);
+    for (const control of [true, false]) {
+        const request = { ...args(config), control };
+        request.torrentBlockerState.enabled = true;
+        request.torrentBlockerState.includeRuleTags.add('report');
+        const result = generator(false)(request);
+        const inputs = result.inbounds.slice(Number(control));
+        if (control) assert.equal(result.inbounds[0].sniffing, undefined);
+        for (const input of inputs.slice(0, 2)) {
+            assert.deepEqual(input.sniffing, { enabled: true, metadataOnly: false, destOverride: [] });
+        }
+        assert.deepEqual(inputs[2].sniffing, { enabled: true, metadataOnly: false, destOverride: ['fakedns'] });
+        assert.deepEqual(inputs.slice(3), before.inbounds.slice(3));
+        assert.ok(result.routing.rules.find(rule => rule.ruleTag === 'report').webhook.url);
+        assert.deepEqual(config, before);
+    }
+    assert.deepEqual(generator(false)(args(config)).inbounds.slice(1), before.inbounds);
+});
+
 test('profiles with only nonzero levels retain default accounting and their settings', () => {
     const result = generator(false)(args({ policy: { levels: { '5': { connIdle: 71 } } } }));
     assert.deepEqual(result.policy.levels['0'], { statsUserUplink: true, statsUserDownlink: true, statsUserOnline: true });

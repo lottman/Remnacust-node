@@ -66,6 +66,7 @@ export const generateApiConfig = (args: IGenerateApiConfigParams): Record<string
         system: XRAY_DEFAULT_POLICY_MODEL.policy.system,
     };
 
+    const inbounds = Array.isArray(config.inbounds) ? config.inbounds : [];
     const result = {
         ...config,
         ...XRAY_DEFAULT_STATS_MODEL,
@@ -81,7 +82,7 @@ export const generateApiConfig = (args: IGenerateApiConfigParams): Record<string
             ...(!control || usesRoutingScript
                 ? []
                 : [XRAY_API_INBOUND_MODEL({ xtlsApiSocketPath: internal.xtlsApiSocketPath })]),
-            ...(Array.isArray(config.inbounds) ? config.inbounds : []),
+            ...(torrentBlockerState.enabled ? inbounds.map(withProtocolDetection) : inbounds),
         ],
         outbounds: [...(Array.isArray(config.outbounds) ? config.outbounds : [])],
         policy: builtPolicy,
@@ -111,15 +112,15 @@ export const generateApiConfig = (args: IGenerateApiConfigParams): Record<string
         );
 
         if (torrentBlockerState.includeRuleTags.size > 0) {
-            for (const rule of routing.rules) {
+            for (const [index, rule] of routing.rules.entries()) {
                 if (
                     rule.ruleTag &&
                     typeof rule.ruleTag === 'string' &&
                     torrentBlockerState.includeRuleTags.has(rule.ruleTag)
                 ) {
-                    rule.webhook = {
-                        url: webhookUrl,
-                        deduplication: 5,
+                    routing.rules[index] = {
+                        ...rule,
+                        webhook: { url: webhookUrl, deduplication: 5 },
                     };
                 }
             }
@@ -128,6 +129,29 @@ export const generateApiConfig = (args: IGenerateApiConfigParams): Record<string
 
     return result;
 };
+
+const managedProtocols = new Set(['hysteria', 'masque', 'shadowsocks', 'trojan', 'vless']);
+
+function withProtocolDetection(inbound: {
+    protocol: string;
+    sniffing?: Record<string, unknown>;
+}) {
+    if (!managedProtocols.has(inbound.protocol)) return inbound;
+    const sniffing = inbound.sniffing;
+    if (sniffing?.enabled === true && !sniffing.metadataOnly) return inbound;
+    return {
+        ...inbound,
+        sniffing: {
+            ...sniffing,
+            enabled: true,
+            metadataOnly: false,
+            destOverride:
+                sniffing?.enabled === true && Array.isArray(sniffing.destOverride)
+                    ? sniffing.destOverride.filter((protocol) => protocol === 'fakedns')
+                    : [],
+        },
+    };
+}
 
 const resolveRuleIndex = (position: number, rulesLength: number, control: boolean): number => {
     const offset = control ? 1 : 0;
