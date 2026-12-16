@@ -1,6 +1,6 @@
 services:
   remnanode:
-    image: remnacust-node:1.1.24
+    image: remnacust-node:1.1.45
     build:
       context: .
       dockerfile: docker/Dockerfile

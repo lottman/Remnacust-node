@@ -202,8 +202,8 @@ test('every successful system-stats telemetry response carries fresh IP metadata
     assert.equal(second.response.system.hostInfo.cpus, os.cpus().length);
     assert.equal(second.response.system.hostInfo.memoryTotal, os.totalmem());
     assert.equal(second.response.system.hostInfo.hostname, os.hostname());
-    assert.deepEqual(second.response.system.hostInfo.ipAddresses, second.response.system.info.ipAddresses);
     const { info, hostInfo, ...legacySystem } = second.response.system;
+    assert.deepEqual(hostInfo.ipAddresses, info.ipAddresses);
     assert.equal(
         GetSystemStatsCommand.ResponseSchema.safeParse({
             response: { ...second.response, system: legacySystem },

@@ -8,16 +8,16 @@
 
 | Компонент | Версия |
 | --- | --- |
-| Installer | [1.2.207](https://github.com/lottman/Remnacust-installer/releases/tag/v1.2.207) |
-| Панель и страница подписки | [1.1.7.157](https://github.com/lottman/Remnacust-panel/releases/tag/v1.1.7.157) |
-| Node | [1.1.44](https://github.com/lottman/Remnacust-node/releases/tag/v1.1.44), основа Remnawave Node 3.4.6 |
-| Core | [1.1.24](https://github.com/lottman/Remnacust-core/releases/tag/v1.1.24), Xray v26.11.9 |
+| Installer | [1.2.208](https://github.com/lottman/Remnacust-installer/releases/tag/v1.2.208) |
+| Панель и страница подписки | [1.1.7.158](https://github.com/lottman/Remnacust-panel/releases/tag/v1.1.7.158) |
+| Node | [1.1.45](https://github.com/lottman/Remnacust-node/releases/tag/v1.1.45), основа Remnawave Node 3.4.6 |
+| Core | [1.1.25](https://github.com/lottman/Remnacust-core/releases/tag/v1.1.25), Xray v26.11.9 |
 
 Версии агента и ядра независимы. Обновление панели не обновляет удалённую ноду. Текущая ветка может содержать ещё не выпущенные изменения.
 
 ## Установка на VPS
 
-Installer 1.2.207 поддерживает **Ubuntu 22.04/24.04/26.04 LTS и Debian 12/13**, Linux **amd64/arm64**.
+Installer 1.2.208 поддерживает **Ubuntu 22.04/24.04/26.04 LTS и Debian 12/13**, Linux **amd64/arm64**.
 
 Начальный ориентир — **1 CPU и 1 GiB RAM**, без гарантии числа пользователей, соединений или пропускной способности. Расход ресурсов зависит от транспорта, правил, шифрования и нагрузки. На VPS используются готовые Docker-образы; Node.js и Go на хосте не нужны.
 
