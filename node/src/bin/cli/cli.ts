@@ -6,6 +6,8 @@ import consola from 'consola';
 import http from 'node:http';
 import fs from 'fs';
 
+import { privateInternalSocketPath } from '@common/utils/private-xtls-socket';
+
 const enum CLI_ACTIONS {
     DUMP_CONFIG = 'dump-config',
     DUMP_CONFIG_RAW = 'dump-config-raw',
@@ -40,7 +42,7 @@ function requestOverSocket(
     return new Promise((resolve, reject) => {
         const req = http.request(
             {
-                socketPath: `\0${socketPath}`,
+                socketPath,
                 path,
                 method: 'GET',
                 timeout: timeoutMs,
@@ -84,7 +86,7 @@ async function dumpConfig({ raw = false }: { raw?: boolean } = {}) {
     let response: { statusCode: number; body: string };
     try {
         response = await requestOverSocket(
-            socketPath!,
+            privateInternalSocketPath(socketPath!),
             `/internal/get-config?token=${encodeURIComponent(token!)}`,
         );
     } catch (error) {

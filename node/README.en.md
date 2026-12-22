@@ -2,7 +2,7 @@
 
 # Remnacust Node — agent source
 
-Agent **1.1.45** is based on Remnawave Node 3.4.6. Coordinated components are Installer **1.2.208**, panel/page **1.1.7.158**, and Core **1.1.25 / Xray v26.11.9**. The current checkout may contain unreleased changes.
+Agent **1.1.46** is based on Remnawave Node 3.4.6. Coordinated components are Installer **1.2.208**, panel/page **1.1.7.158**, and Core **1.1.25 / Xray v26.11.9**. The current checkout may contain unreleased changes.
 
 ## Install ready components
 
