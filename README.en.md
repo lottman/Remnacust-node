@@ -10,7 +10,7 @@ The Remnacust agent receives panel configuration, manages Xray and reports stati
 | --- | --- |
 | Installer | [1.2.208](https://github.com/lottman/Remnacust-installer/releases/tag/v1.2.208) |
 | Panel and subscription page | [1.1.7.158](https://github.com/lottman/Remnacust-panel/releases/tag/v1.1.7.158) |
-| Node | [1.1.46](https://github.com/lottman/Remnacust-node/releases/tag/v1.1.46), based on Remnawave Node 3.4.6 |
+| Node | [1.1.47](https://github.com/lottman/Remnacust-node/releases/tag/v1.1.47), based on Remnawave Node 3.4.6 |
 | Core | [1.1.25](https://github.com/lottman/Remnacust-core/releases/tag/v1.1.25), Xray v26.11.9 |
 
 The agent and core have independent versions. Updating the panel does not update remote nodes. The current branch may contain unreleased changes.

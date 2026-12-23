@@ -10,7 +10,7 @@
 | --- | --- |
 | Installer | [1.2.208](https://github.com/lottman/Remnacust-installer/releases/tag/v1.2.208) |
 | Панель и страница подписки | [1.1.7.158](https://github.com/lottman/Remnacust-panel/releases/tag/v1.1.7.158) |
-| Node | [1.1.46](https://github.com/lottman/Remnacust-node/releases/tag/v1.1.46), основа Remnawave Node 3.4.6 |
+| Node | [1.1.47](https://github.com/lottman/Remnacust-node/releases/tag/v1.1.47), основа Remnawave Node 3.4.6 |
 | Core | [1.1.25](https://github.com/lottman/Remnacust-core/releases/tag/v1.1.25), Xray v26.11.9 |
 
 Версии агента и ядра независимы. Обновление панели не обновляет удалённую ноду. Текущая ветка может содержать ещё не выпущенные изменения.
