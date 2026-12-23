@@ -17,7 +17,6 @@ import { PluginStateService } from './plugin-state.service';
 export class NftService implements OnModuleDestroy, OnModuleInit {
     private readonly logger = new Logger(NftService.name);
     private nftManager: NftManager | null = null;
-    private available = false;
 
     constructor(
         private readonly state: PluginStateService,
@@ -26,7 +25,7 @@ export class NftService implements OnModuleDestroy, OnModuleInit {
     ) {}
 
     get isAvailable(): boolean {
-        return this.available;
+        return this.nftManager !== null;
     }
 
     public async onModuleInit(): Promise<void> {
@@ -47,7 +46,7 @@ export class NftService implements OnModuleDestroy, OnModuleInit {
         });
 
         try {
-            this.nftManager = new NftManager({
+            const nftManager = new NftManager({
                 tableName,
                 ingressAddrSets: [
                     NFT_TABLES_CONSTANTS.INGRESS_FILTER_IP_SET_NAME,
@@ -58,9 +57,8 @@ export class NftService implements OnModuleDestroy, OnModuleInit {
                 logging,
                 acceptReplyTraffic,
             });
-            await this.recreateTables();
-
-            this.available = true;
+            await nftManager.createTable();
+            this.nftManager = nftManager;
 
             this.state.setPlugins({
                 connectionDrop: true,

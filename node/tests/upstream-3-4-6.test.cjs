@@ -26,7 +26,9 @@ test('nftables names retain the old default and reject unsafe identifiers', () =
 });
 test('configured nftables name reaches the real initialization path and NET_ADMIN absence still disables it', async () => {
     let options,
-        capable = true;
+        capable = true,
+        nftFails = false,
+        tableAttempts = 0;
     const { NftService } = load(
         path.join(__dirname, '../src/modules/_plugin/services/nft.service.ts'),
         {
@@ -34,6 +36,10 @@ test('configured nftables name reaches the real initialization path and NET_ADMI
                 NftManager: class {
                     constructor(value) {
                         options = value;
+                    }
+                    async createTable() {
+                        tableAttempts++;
+                        if (nftFails) throw new Error('test platform rejected nftables');
                     }
                 },
             },
@@ -64,11 +70,20 @@ test('configured nftables name reaches the real initialization path and NET_ADMI
             })[key],
     };
     const service = new NftService(state, {}, config);
-    service.recreateTables = async () => {};
     await service.onModuleInit();
     assert.equal(service.isAvailable, true);
     assert.equal(options.tableName, 'node_second');
     assert.equal(options.acceptReplyTraffic, true);
+    assert.equal(tableAttempts, 1);
+    nftFails = true;
+    const failed = new NftService(state, {}, config);
+    await failed.onModuleInit();
+    assert.equal(failed.isAvailable, false);
+    assert.equal(state.plugins.preStart, true);
+    assert.equal(state.plugins.postStart, true);
+    assert.equal(state.plugins.ingressFilter, false);
+    await failed.recreateTables();
+    assert.equal(tableAttempts, 2, 'ordinary hooks must not retry failed firewall setup');
     options = null;
     capable = false;
     const disabled = new NftService(state, {}, config);

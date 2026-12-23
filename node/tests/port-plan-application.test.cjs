@@ -52,6 +52,24 @@ test('a required native port plan rejects an old core or force restart before ch
         assert.equal(f.service.isXrayStartedProccesing,false);
     }
 });
+test('a forced start replaces Xray even when configuration hashes match', async () => {
+    for (const supported of [true, false]) {
+        const f = fixture();
+        f.state.supported = supported;
+        f.request.internals.requireLiveApply = undefined;
+        f.service.internalService.isNeedRestartCore = () => false;
+        assert.equal((await f.run()).response.error, null);
+        assert.equal(f.state.calls.includes('restart'), false);
+
+        f.state.calls.length = 0;
+        f.request.internals.forceRestart = true;
+        assert.equal((await f.run()).response.error, null);
+        assert.equal(f.state.calls.filter((value) => value === 'restart').length, 1);
+        assert.equal(f.state.calls.includes('apply'), false);
+        assert(f.state.calls.indexOf('restart') < f.state.calls.indexOf('users'));
+        if (supported) assert(f.state.calls.indexOf('checkpoint') < f.state.calls.indexOf('restart'));
+    }
+});
 test('a failed native apply keeps the existing process and cannot fall back to a maintenance restart',async()=>{
     const f=fixture();f.state.applyError='fixture live apply failed';const result=await f.run();assert.equal(result.response.isStarted,true);assert.equal(result.response.error,f.state.applyError);
     assert.ok(f.state.calls.includes('apply'));for(const action of ['checkpoint','restart','users','enroll'])assert.equal(f.state.calls.includes(action),false,action);
