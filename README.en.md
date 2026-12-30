@@ -8,16 +8,16 @@ The Remnacust agent receives panel configuration, manages Xray and reports stati
 
 | Component | Version |
 | --- | --- |
-| Installer | [1.2.208](https://github.com/lottman/Remnacust-installer/releases/tag/v1.2.208) |
-| Panel and subscription page | [1.1.7.158](https://github.com/lottman/Remnacust-panel/releases/tag/v1.1.7.158) |
-| Node | [1.1.47](https://github.com/lottman/Remnacust-node/releases/tag/v1.1.47), based on Remnawave Node 3.4.6 |
+| Installer | [1.2.252](https://github.com/lottman/Remnacust-installer/releases/tag/v1.2.252) |
+| Panel and subscription page | [1.1.7.191](https://github.com/lottman/Remnacust-panel/releases/tag/v1.1.7.191) |
+| Node | [1.1.48](https://github.com/lottman/Remnacust-node/releases/tag/v1.1.48), based on Remnawave Node 3.4.6 |
 | Core | [1.1.25](https://github.com/lottman/Remnacust-core/releases/tag/v1.1.25), Xray v26.11.9 |
 
 The agent and core have independent versions. Updating the panel does not update remote nodes. The current branch may contain unreleased changes.
 
 ## VPS installation
 
-Installer 1.2.208 supports **Ubuntu 22.04/24.04/26.04 LTS and Debian 12/13**, Linux **amd64/arm64**.
+Installer 1.2.252 supports **Ubuntu 22.04/24.04/26.04 LTS and Debian 12/13**, Linux **amd64/arm64**.
 
 The starting baseline is **1 CPU and 1 GiB RAM**, without a guaranteed user count, connection count or throughput. Resource use depends on transport, rules, encryption and load. VPS deployments use ready Docker images; Node.js and Go are not needed on the host.
 
